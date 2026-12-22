@@ -7,8 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:pocketstrike/app/theme/glass_tokens.dart';
 import 'package:pocketstrike/core/models/chat_models.dart';
-import 'package:pocketstrike/features/local_models/data/local_model_info.dart';
-import 'package:pocketstrike/features/local_models/data/local_model_store.dart';
 import 'package:pocketstrike/shared/widgets/app_icons.dart';
 import 'package:pocketstrike/features/chat/application/chat_controller.dart';
 
@@ -100,22 +98,9 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
       setState(() => _isListening = false);
       _listeningTimer?.cancel();
     }
-    final chatState = ref.read(chatControllerProvider);
-    final localStore = ref.read(localModelStoreProvider);
-    final isLocalImage = chatState.localMode && localStore.activeModel?.type == LocalModelType.imageModel;
 
-    var textToSend = _textController.text.trim();
+    final textToSend = _textController.text.trim();
     if (textToSend.isEmpty && _attachments.isEmpty) return;
-
-    if (isLocalImage &&
-        !textToSend.toLowerCase().startsWith('/image') &&
-        !textToSend.toLowerCase().startsWith('/img') &&
-        !textToSend.toLowerCase().startsWith('generate image') &&
-        !textToSend.toLowerCase().startsWith('create image') &&
-        !textToSend.toLowerCase().startsWith('draw ') &&
-        !textToSend.toLowerCase().startsWith('paint ')) {
-      textToSend = '/image $textToSend';
-    }
 
     final chat = ref.read(chatControllerProvider.notifier);
     HapticFeedback.lightImpact();
@@ -128,170 +113,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     _focusNode.requestFocus();
   }
 
-  void _showStepsPicker(BuildContext context, int currentSteps, String? modelId) {
-    HapticFeedback.selectionClick();
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        final options = [
-          (10, '10 Steps', 'Fast preview inference (~0.8s)'),
-          (20, '20 Steps', 'Balanced quality & speed (~1.5s)'),
-          (30, '30 Steps', 'High detail & sharp latents (~2.2s)'),
-          (50, '50 Steps', 'Ultra fidelity & deep sampling (~3.5s)'),
-        ];
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Diffusion Generation Steps',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 12),
-                for (final (steps, label, desc) in options)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      currentSteps == steps ? Icons.radio_button_checked : Icons.radio_button_off,
-                      color: currentSteps == steps ? Theme.of(context).colorScheme.primary : null,
-                    ),
-                    title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text(desc, style: const TextStyle(fontSize: 12)),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      ref.read(localModelStoreProvider.notifier).updateActiveOrPresetImageParams(steps: steps);
-                    },
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  void _showRatioPicker(BuildContext context, String currentRatio, String? modelId) {
-    HapticFeedback.selectionClick();
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        final options = [
-          ('1:1', '1:1 Square', '512 × 512 (Avatars, icons, subjects)'),
-          ('16:9', '16:9 Landscape', '640 × 360 (Wallpapers, sceneries)'),
-          ('9:16', '9:16 Portrait', '360 × 640 (Mobile screens, stories)'),
-          ('4:3', '4:3 Classic', '512 × 384 (Paintings, portraits)'),
-          ('3:4', '3:4 Portrait', '384 × 512 (Characters, posters)'),
-        ];
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Image Aspect Ratio',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 12),
-                for (final (ratio, label, desc) in options)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      currentRatio == ratio ? Icons.radio_button_checked : Icons.radio_button_off,
-                      color: currentRatio == ratio ? Theme.of(context).colorScheme.primary : null,
-                    ),
-                    title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text(desc, style: const TextStyle(fontSize: 12)),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      ref.read(localModelStoreProvider.notifier).updateActiveOrPresetImageParams(aspectRatio: ratio);
-                    },
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  void _showSamplerPicker(BuildContext context, String currentSampler, String? modelId) {
-    HapticFeedback.selectionClick();
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        final options = [
-          ('Euler A', 'Euler Ancestral', 'Smooth, artistic & fast convergence'),
-          ('DPM++ 2M', 'DPM++ 2M Karras', 'Sharp, crisp textures & high accuracy'),
-          ('DDIM', 'DDIM Direct', 'Deterministic latent trajectories'),
-        ];
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Diffusion Sampler',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 12),
-                for (final (sampler, label, desc) in options)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      currentSampler == sampler ? Icons.radio_button_checked : Icons.radio_button_off,
-                      color: currentSampler == sampler ? Theme.of(context).colorScheme.primary : null,
-                    ),
-                    title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text(desc, style: const TextStyle(fontSize: 12)),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      ref.read(localModelStoreProvider.notifier).updateActiveOrPresetImageParams(sampler: sampler);
-                    },
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  void _inspirePrompt() {
-    HapticFeedback.lightImpact();
-    final prompts = [
-      'Cyberpunk samurai standing under neon rain reflections',
-      'Enchanted floating crystal castle in an aurora galaxy',
-      'Futuristic robotic cat with glowing azure eyes in garden',
-      'Mystical ancient temple hidden deep inside emerald waterfall',
-      'Astronaut walking on alien desert overlooking a ringed gas giant',
-      'Retro 80s synthwave sports car speeding toward a wireframe sunset',
-      'Cozy wooden cabin in snowy pine forest with glowing fireplace',
-    ];
-    final randomPrompt = prompts[(DateTime.now().millisecondsSinceEpoch ~/ 1000) % prompts.length];
-    _textController.text = randomPrompt;
-    _focusNode.requestFocus();
-  }
-
-  Widget _buildImageChip({
+  Widget _buildChip({
     required IconData icon,
     required String label,
     required VoidCallback onTap,
@@ -345,15 +167,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
   Widget build(BuildContext context) {
     final tokens = context.glass;
     final chatState = ref.watch(chatControllerProvider);
-    final localStore = ref.watch(localModelStoreProvider);
-    final activeLocal = localStore.activeModel;
-    final isLocalImage = chatState.localMode && activeLocal?.type == LocalModelType.imageModel;
-    final isLocalChat = chatState.localMode && !isLocalImage;
     final generating = chatState.isGenerating;
-
-    final currentSteps = activeLocal?.steps ?? 20;
-    final currentRatio = activeLocal?.aspectRatio ?? '1:1';
-    final currentSampler = activeLocal?.sampler ?? 'Euler A';
 
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
@@ -372,13 +186,13 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Quick Web Search toggle chip when Local Chat LLM is active
-          if (isLocalChat)
+          // Quick Web Search toggle chip when Local mode is active
+          if (chatState.localMode)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Row(
                 children: [
-                  _buildImageChip(
+                  _buildChip(
                     icon: AppIcons.globe,
                     label: chatState.localWebSearch
                         ? 'Web Search: ON'
@@ -392,65 +206,6 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                     tokens: tokens,
                   ),
                 ],
-              ),
-            ),
-          // Quick Image Generation Setting Chips ONLY when an Image Model is active
-          if (isLocalImage)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    // Mode Toggle Chip: Switch to Chat LLM
-                    _buildImageChip(
-                      icon: AppIcons.sparkles,
-                      label: '🎨 Image Gen',
-                      isActive: true,
-                      activeColor: Colors.purpleAccent,
-                      onTap: () {
-                        ref.read(localModelStoreProvider.notifier).switchToChatMode();
-                      },
-                      tokens: tokens,
-                    ),
-                    const SizedBox(width: 6),
-
-                    // Steps selector chip
-                    _buildImageChip(
-                      icon: AppIcons.sliders,
-                      label: '$currentSteps Steps',
-                      onTap: () => _showStepsPicker(context, currentSteps, activeLocal?.id),
-                      tokens: tokens,
-                    ),
-                    const SizedBox(width: 6),
-
-                    // Aspect Ratio selector chip
-                    _buildImageChip(
-                      icon: AppIcons.image,
-                      label: currentRatio,
-                      onTap: () => _showRatioPicker(context, currentRatio, activeLocal?.id),
-                      tokens: tokens,
-                    ),
-                    const SizedBox(width: 6),
-
-                    // Sampler selector chip
-                    _buildImageChip(
-                      icon: Icons.science_outlined,
-                      label: currentSampler,
-                      onTap: () => _showSamplerPicker(context, currentSampler, activeLocal?.id),
-                      tokens: tokens,
-                    ),
-                    const SizedBox(width: 6),
-
-                    // Inspire prompt button
-                    _buildImageChip(
-                      icon: Icons.auto_awesome,
-                      label: 'Inspire',
-                      onTap: _inspirePrompt,
-                      tokens: tokens,
-                    ),
-                  ],
-                ),
               ),
             ),
           if (_isListening)
@@ -520,15 +275,13 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                   decoration: InputDecoration(
                     hintText: _isListening
                         ? 'Listening to your voice…'
-                        : (isLocalImage
-                            ? 'Describe image to generate on-device...'
-                            : (chatState.localMode
-                                ? (chatState.localWebSearch
-                                    ? 'Search web & ask local model...'
-                                    : 'Ask your local GGUF model (or /search)...')
-                                : (widget.enabled
-                                    ? 'Message Oracle…'
-                                    : 'Add a provider to start chatting'))),
+                        : (chatState.localMode
+                            ? (chatState.localWebSearch
+                                ? 'Search web & ask local model...'
+                                : 'Ask your local GGUF model (or /search)...')
+                            : (widget.enabled
+                                ? 'Message Oracle…'
+                                : 'Add a provider to start chatting')),
                     hintStyle: TextStyle(
                       color: _isListening
                           ? Colors.redAccent.withValues(alpha: 0.8)

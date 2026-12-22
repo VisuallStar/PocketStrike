@@ -16,7 +16,6 @@ class LocalModelsScreen extends ConsumerStatefulWidget {
 
 class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
   String? _expandedModelId;
-  int _selectedFilterIndex = 0; // 0: All, 1: Chat, 2: Image
 
   @override
   Widget build(BuildContext context) {
@@ -28,17 +27,7 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
     final allocatedRamGb = state.totalAllocatedRamMb / 1024.0;
     final ramUsagePercent = (allocatedRamGb / totalRamGb).clamp(0.0, 1.0);
 
-    final uncensoredModels =
-        state.models.where((m) => m.isUncensored).toList();
-    final standardChatModels = state.models
-        .where((m) =>
-            (m.type == LocalModelType.chatGguf ||
-                m.type == LocalModelType.uncensoredGguf) &&
-            !m.isUncensored)
-        .toList();
-    final imageModels = state.models
-        .where((m) => m.type == LocalModelType.imageModel)
-        .toList();
+    final libraryModels = state.models;
 
     return Scaffold(
       appBar: AppBar(
@@ -159,117 +148,28 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
           ),
           const SizedBox(height: 16),
 
-          // 3. Category Filter Tabs (All / Uncensored / Standard Chat / Image Models)
-          Container(
-            decoration: BoxDecoration(
-              color: tokens.glassColor,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: tokens.glassBorder, width: 0.8),
-            ),
-            padding: const EdgeInsets.all(4),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _buildFilterTab(
-                    index: 0,
-                    label: 'All (${state.models.length})',
-                    icon: AppIcons.layers,
-                    tokens: tokens,
-                  ),
-                  const SizedBox(width: 4),
-                  _buildFilterTab(
-                    index: 1,
-                    label: '🔥 Uncensored (${uncensoredModels.length})',
-                    icon: AppIcons.zap,
-                    tokens: tokens,
-                  ),
-                  const SizedBox(width: 4),
-                  _buildFilterTab(
-                    index: 2,
-                    label: '💬 Standard (${standardChatModels.length})',
-                    icon: AppIcons.messageSquare,
-                    tokens: tokens,
-                  ),
-                  const SizedBox(width: 4),
-                  _buildFilterTab(
-                    index: 3,
-                    label: '🎨 Image (${imageModels.length})',
-                    icon: AppIcons.image,
-                    tokens: tokens,
-                  ),
-                ],
-              ),
-            ),
+          // 3. Model Library (Qwen 2.5 0.5B + Imported Models)
+          _buildSectionHeader(
+            title: '💬 MODEL LIBRARY (${libraryModels.length})',
+            subtitle: 'Qwen 2.5 0.5B preset and any local .gguf models imported from storage.',
+            icon: AppIcons.messageSquare,
+            color: tokens.accent,
+            tokens: tokens,
           ),
+          if (libraryModels.isEmpty)
+            _buildEmptyCategoryCard(
+              title: 'No Local Models Found',
+              subtitle: 'Import a .gguf model from storage to chat offline.',
+              icon: AppIcons.cpu,
+              tokens: tokens,
+            )
+          else
+            ...libraryModels.map((m) => _buildModelCard(m, tokens, state, notifier)),
           const SizedBox(height: 14),
-
-          // 4. 🔥 Uncensored Models Section
-          if (_selectedFilterIndex == 0 || _selectedFilterIndex == 1) ...[
-            _buildSectionHeader(
-              title: '🔥 UNCENSORED & ABLITERATED SLMS (${uncensoredModels.length})',
-              subtitle: 'Zero alignment refusals & abliterated weights for unrestricted edge tasks.',
-              icon: AppIcons.zap,
-              color: Colors.deepOrangeAccent,
-              tokens: tokens,
-            ),
-            if (uncensoredModels.isEmpty)
-              _buildEmptyCategoryCard(
-                title: 'No Uncensored Models Found',
-                subtitle: 'Download or import abliterated / heretic GGUFs for unrestricted local generation.',
-                icon: AppIcons.zap,
-                tokens: tokens,
-              )
-            else
-              ...uncensoredModels.map((m) => _buildModelCard(m, tokens, state, notifier)),
-            const SizedBox(height: 14),
-          ],
-
-          // 5. 💬 Standard Chat Models Section
-          if (_selectedFilterIndex == 0 || _selectedFilterIndex == 2) ...[
-            _buildSectionHeader(
-              title: '💬 STANDARD CHAT & REASONING (${standardChatModels.length})',
-              subtitle: 'GGUF LLM models for offline intelligence, text generation & agents.',
-              icon: AppIcons.messageSquare,
-              color: tokens.accent,
-              tokens: tokens,
-            ),
-            if (standardChatModels.isEmpty)
-              _buildEmptyCategoryCard(
-                title: 'No Standard Chat Models Found',
-                subtitle: 'Import .gguf files (e.g. Qwen, Llama, DeepSeek) to chat 100% offline.',
-                icon: AppIcons.cpu,
-                tokens: tokens,
-              )
-            else
-              ...standardChatModels.map((m) => _buildModelCard(m, tokens, state, notifier)),
-            const SizedBox(height: 14),
-          ],
-
-          // 6. 🎨 Image Models Section
-          if (_selectedFilterIndex == 0 || _selectedFilterIndex == 3) ...[
-            _buildSectionHeader(
-              title: '🎨 IMAGE & DIFFUSION MODELS (${imageModels.length})',
-              subtitle: 'Neural diffusion models for generating images & visual artwork.',
-              icon: AppIcons.image,
-              color: Colors.purpleAccent,
-              tokens: tokens,
-            ),
-            if (imageModels.isEmpty)
-              _buildEmptyCategoryCard(
-                title: 'No Image Models Found',
-                subtitle: 'Import .safetensors or diffusion checkpoints for on-device image generation.',
-                icon: AppIcons.image,
-                tokens: tokens,
-              )
-            else
-              ...imageModels.map((m) => _buildModelCard(m, tokens, state, notifier)),
-            const SizedBox(height: 14),
-          ],
 
           const SizedBox(height: 8),
 
-          // 6. Recommended Models Guide Card
+          // 4. Import Guide Card
           GlassCard(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -280,7 +180,7 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
                     Icon(AppIcons.info, size: 16, color: tokens.accent),
                     const SizedBox(width: 6),
                     Text(
-                      'HOW TO DOWNLOAD GGUF MODELS',
+                      'HOW TO USE LOCAL GGUF MODELS',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
@@ -292,12 +192,9 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '1. Download any quantized GGUF or image model from Hugging Face:\n'
-                  '   • Llama-3.2-3B-Instruct.Q4_K_M.gguf\n'
-                  '   • DeepSeek-R1-Distill-Qwen-1.5B.Q4_K_M.gguf\n'
-                  '   • SD-Turbo-Image-Gen.gguf (for image generation)\n'
-                  '2. Tap "Import .GGUF / Model from Storage" above.\n'
-                  '3. Set model role (Chat LLM or Image Gen), tap "Load into RAM", and enjoy 100% offline generation!',
+                  '1. Download Qwen2.5-0.5B-Instruct directly above, or download any .gguf model from Hugging Face.\n'
+                  '2. Tap "Import .GGUF / Model from Storage" above to add your own .gguf file.\n'
+                  '3. Tap "Load into RAM" and start chatting privately on-device.',
                   style: TextStyle(
                     fontSize: 11.5,
                     height: 1.45,
@@ -309,63 +206,6 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
           ),
           const SizedBox(height: 24),
         ],
-      ),
-    );
-  }
-
-  Widget _buildFilterTab({
-    required int index,
-    required String label,
-    required IconData icon,
-    required GlassTokens tokens,
-  }) {
-    final isSelected = _selectedFilterIndex == index;
-    final isUncensoredTab = index == 1;
-    final activeColor =
-        isUncensoredTab ? Colors.deepOrangeAccent : tokens.accent;
-
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        setState(() {
-          _selectedFilterIndex = index;
-        });
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? activeColor.withValues(alpha: 0.22)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(9),
-          border: isSelected
-              ? Border.all(
-                  color: activeColor.withValues(alpha: 0.55), width: 0.8)
-              : Border.all(color: Colors.transparent, width: 0.8),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 13,
-              color: isSelected ? activeColor : tokens.textSecondary,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                color: isSelected
-                    ? Theme.of(context).colorScheme.onSurface
-                    : tokens.textSecondary,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -478,9 +318,7 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
             Row(
               children: [
                 Icon(
-                  model.type == LocalModelType.imageModel
-                      ? AppIcons.image
-                      : AppIcons.cpu,
+                  AppIcons.cpu,
                   size: 18,
                   color: tokens.accent,
                 ),
@@ -513,9 +351,7 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
                             )
                           else
                             _buildTag(
-                              model.type == LocalModelType.imageModel
-                                  ? '🎨 IMAGE'
-                                  : '💬 CHAT LLM',
+                              '💬 CHAT LLM',
                               tokens,
                             ),
                           _buildTag(model.quantization, tokens),
@@ -894,11 +730,6 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
                             Text('Uncensored', style: TextStyle(fontSize: 10)),
                         icon: Icon(AppIcons.zap, size: 11),
                       ),
-                      ButtonSegment(
-                        value: LocalModelType.imageModel,
-                        label: Text('Image', style: TextStyle(fontSize: 10)),
-                        icon: Icon(AppIcons.image, size: 11),
-                      ),
                     ],
                     selected: {model.type},
                     onSelectionChanged: (set) {
@@ -1006,106 +837,6 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
                           notifier.updateModelConfig(
                             model.id,
                             gpuLayers: val,
-                          );
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ],
-
-              // Image Generation Specific Settings
-              if (model.type == LocalModelType.imageModel) ...[
-                Row(
-                  children: [
-                    Text(
-                      'Diffusion Steps: ${model.steps}',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: tokens.textSecondary,
-                      ),
-                    ),
-                    const Spacer(),
-                    DropdownButton<int>(
-                      value: model.steps,
-                      isDense: true,
-                      dropdownColor: Theme.of(context).colorScheme.surface,
-                      underline: const SizedBox.shrink(),
-                      items: const [
-                        DropdownMenuItem(value: 10, child: Text('10 (Fast)')),
-                        DropdownMenuItem(value: 20, child: Text('20 (Balanced)')),
-                        DropdownMenuItem(value: 30, child: Text('30 (High)')),
-                        DropdownMenuItem(value: 50, child: Text('50 (Ultra)')),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) {
-                          notifier.updateImageParams(
-                            model.id,
-                            steps: val,
-                          );
-                        }
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Text(
-                      'Aspect Ratio:',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: tokens.textSecondary,
-                      ),
-                    ),
-                    const Spacer(),
-                    DropdownButton<String>(
-                      value: model.aspectRatio,
-                      isDense: true,
-                      dropdownColor: Theme.of(context).colorScheme.surface,
-                      underline: const SizedBox.shrink(),
-                      items: const [
-                        DropdownMenuItem(value: '1:1', child: Text('1:1 Square')),
-                        DropdownMenuItem(value: '16:9', child: Text('16:9 Landscape')),
-                        DropdownMenuItem(value: '9:16', child: Text('9:16 Portrait')),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) {
-                          notifier.updateImageParams(
-                            model.id,
-                            aspectRatio: val,
-                          );
-                        }
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Text(
-                      'Sampler: ${model.sampler}',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: tokens.textSecondary,
-                      ),
-                    ),
-                    const Spacer(),
-                    DropdownButton<String>(
-                      value: model.sampler,
-                      isDense: true,
-                      dropdownColor: Theme.of(context).colorScheme.surface,
-                      underline: const SizedBox.shrink(),
-                      items: const [
-                        DropdownMenuItem(value: 'Euler A', child: Text('Euler A')),
-                        DropdownMenuItem(value: 'DPM++ 2M', child: Text('DPM++ 2M')),
-                        DropdownMenuItem(value: 'DDIM', child: Text('DDIM')),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) {
-                          notifier.updateImageParams(
-                            model.id,
-                            sampler: val,
                           );
                         }
                       },

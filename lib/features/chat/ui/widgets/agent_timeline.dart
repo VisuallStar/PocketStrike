@@ -218,8 +218,6 @@ class _StepRow extends StatelessWidget {
 
     final detail = switch (step.type) {
       'toolCall' => '${step.toolName}  ${_prettyArgs(step.argumentsJson)}',
-      'observation' when step.toolName == 'generate_image' =>
-        'Image generated and displayed.',
       'observation' => step.result ?? '',
       'denied' => 'Denied by user: ${step.toolName ?? ''}',
       _ => step.text ?? '',

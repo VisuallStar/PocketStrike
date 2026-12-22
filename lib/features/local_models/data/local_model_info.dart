@@ -1,6 +1,6 @@
 import 'dart:io';
 
-enum LocalModelType { chatGguf, uncensoredGguf, imageModel }
+enum LocalModelType { chatGguf, uncensoredGguf }
 
 class LocalModelInfo {
   const LocalModelInfo({
@@ -163,9 +163,10 @@ class LocalModelInfo {
         name: json['name'] as String,
         filePath: json['filePath'] as String,
         fileSizeBytes: json['fileSizeBytes'] as int? ?? 0,
-        type: LocalModelType.values.byName(
-          json['type'] as String? ?? 'chatGguf',
-        ),
+        type: LocalModelType.values
+                .where((t) => t.name == json['type'])
+                .firstOrNull ??
+            LocalModelType.chatGguf,
         quantization: json['quantization'] as String? ?? 'Q4_K_M',
         downloadUrl: json['downloadUrl'] as String?,
         description: json['description'] as String?,

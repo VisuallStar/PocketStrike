@@ -12,7 +12,6 @@ import 'package:pocketstrike/features/agent/domain/agent_event.dart';
 import 'package:pocketstrike/features/agent/domain/agent_tool.dart';
 import 'package:pocketstrike/features/conversations/application/conversations_controller.dart';
 import 'package:pocketstrike/features/local_models/data/local_model_engine.dart';
-import 'package:pocketstrike/features/local_models/data/local_model_info.dart';
 import 'package:pocketstrike/features/local_models/data/local_model_store.dart';
 import 'package:pocketstrike/features/providers/application/providers_controller.dart';
 import 'package:pocketstrike/features/providers/data/mock_provider.dart';
@@ -33,8 +32,6 @@ typedef ConfirmHandler = Future<ConfirmResult> Function(
 class ChatState {
   const ChatState({
     this.isGenerating = false,
-    this.isGeneratingImage = false,
-    this.imageGenerationPrompt,
     this.streamingText = '',
     this.agentMode = false,
     this.localMode = false,
@@ -50,8 +47,6 @@ class ChatState {
   });
 
   final bool isGenerating;
-  final bool isGeneratingImage;
-  final String? imageGenerationPrompt;
   final String streamingText;
 
   /// ReAct agent mode (runs tool loop) vs plain completion.
@@ -86,9 +81,6 @@ class ChatState {
 
   ChatState copyWith({
     bool? isGenerating,
-    bool? isGeneratingImage,
-    String? imageGenerationPrompt,
-    bool clearImagePrompt = false,
     String? streamingText,
     bool? agentMode,
     bool? localMode,
@@ -107,10 +99,6 @@ class ChatState {
   }) {
     return ChatState(
       isGenerating: isGenerating ?? this.isGenerating,
-      isGeneratingImage: isGeneratingImage ?? this.isGeneratingImage,
-      imageGenerationPrompt: clearImagePrompt
-          ? null
-          : (imageGenerationPrompt ?? this.imageGenerationPrompt),
       streamingText: streamingText ?? this.streamingText,
       agentMode: agentMode ?? this.agentMode,
       localMode: localMode ?? this.localMode,
@@ -190,23 +178,8 @@ class ChatController extends StateNotifier<ChatState> {
     GenerationParams params;
 
     final lowerTrimmed = trimmed.toLowerCase();
-    final isSlashImageCommand = lowerTrimmed.startsWith('/image') ||
-        lowerTrimmed.startsWith('/img');
-    final isNaturalImageCommand = lowerTrimmed.startsWith('generate image') ||
-        lowerTrimmed.startsWith('generate an image') ||
-        lowerTrimmed.startsWith('create image') ||
-        lowerTrimmed.startsWith('create an image') ||
-        lowerTrimmed.startsWith('draw ') ||
-        lowerTrimmed.startsWith('paint ') ||
-        lowerTrimmed.startsWith('image of');
 
-    // In Agent Mode, natural language requests ("generate an image of...") are executed by the Agent using the generate_image tool.
-    // In Plain Mode, both slash and natural language commands trigger direct synthesis.
-    final isExplicitImage = state.agentMode
-        ? isSlashImageCommand
-        : (isSlashImageCommand || isNaturalImageCommand);
-
-    if (state.localMode || isExplicitImage) {
+    if (state.localMode) {
       final localStore = ref.read(localModelStoreProvider);
       final activeLocal = localStore.activeModel;
       provider = LocalAIProvider(activeModel: activeLocal);
@@ -258,22 +231,15 @@ class ChatController extends StateNotifier<ChatState> {
     // 4. Build provider history (system prompt from persona + prior msgs).
     final history = await _buildHistory(conversationId, params);
 
-    final localStore = ref.read(localModelStoreProvider);
-    final isImageRequest = (state.localMode && localStore.activeModel?.type == LocalModelType.imageModel) || isExplicitImage;
     final isSearchCommand = lowerTrimmed.startsWith('/search ') ||
         lowerTrimmed.startsWith('/web ');
-    final shouldRunLocalWebSearch = state.localMode &&
-        !isImageRequest &&
-        (state.localWebSearch || isSearchCommand);
+    final shouldRunLocalWebSearch =
+        state.localMode && (state.localWebSearch || isSearchCommand);
 
     state = state.copyWith(
       isGenerating: true,
-      isGeneratingImage: isImageRequest,
-      imageGenerationPrompt: isImageRequest ? trimmed : null,
       streamingText: '',
-      status: isImageRequest
-          ? 'Generating image…'
-          : (shouldRunLocalWebSearch ? 'Searching web…' : 'Thinking…'),
+      status: shouldRunLocalWebSearch ? 'Searching web…' : 'Thinking…',
       steps: const [],
       clearError: true,
     );
@@ -336,8 +302,6 @@ class ChatController extends StateNotifier<ChatState> {
     } finally {
       state = state.copyWith(
         isGenerating: false,
-        isGeneratingImage: false,
-        clearImagePrompt: true,
         streamingText: '',
         clearStatus: true,
       );
@@ -351,8 +315,6 @@ class ChatController extends StateNotifier<ChatState> {
       _cancelToken!.cancel('User stopped generation');
       state = state.copyWith(
         isGenerating: false,
-        isGeneratingImage: false,
-        clearImagePrompt: true,
         clearStatus: true,
       );
       _cancelToken = null;
@@ -645,59 +607,6 @@ class ChatController extends StateNotifier<ChatState> {
                 ? '✅ Finished executing ${steps.where((s) => s.type == 'observation').length} actions.'
                 : 'Task completed.'));
 
-    // If the agent generated images, format cleanly with a single verified image card and heading
-    final imageGenSteps = steps
-        .where((s) => s.type == 'observation' && s.toolName == 'generate_image')
-        .toList();
-
-    if (imageGenSteps.isNotEmpty) {
-      final verifiedImageTags = <String>[];
-      for (final step in imageGenSteps) {
-        if (step.result != null && step.result!.contains('![Generated Image](')) {
-          final matches = RegExp(r'!\[Generated Image\]\([^)]+\)')
-              .allMatches(step.result!);
-          for (final m in matches) {
-            final tag = m.group(0);
-            if (tag != null && !verifiedImageTags.contains(tag)) {
-              verifiedImageTags.add(tag);
-            }
-          }
-        }
-      }
-
-      // Strip any hallucinated/dummy markdown image tags from the LLM's raw text
-      var cleaned = finalText
-          .replaceAll(RegExp(r'!\[[^\]]*\]\([^)]*\)'), '')
-          .replaceAll(
-            RegExp(
-              r'(?:\b(?:Saved|Stored|File|Image|Picture|Path|Location)\s*(?:at|to|path|location)?\s*[:\-]?\s*)?'
-              r'(?:file://)?(?:/data/user/\d+/[^\s\)]+|/data/data/[^\s\)]+|/storage/emulated/\d+/[^\s\)]+|app_flutter/[^\s\)]+)(?![^\[]*\]|\))',
-              caseSensitive: false,
-            ),
-            '',
-          )
-          .replaceAll(RegExp(r'\n{3,}'), '\n\n')
-          .trim();
-
-      final textLower = cleaned.toLowerCase();
-      final isGeneric = cleaned.isEmpty ||
-          textLower.startsWith('i have generated') ||
-          textLower.startsWith('i\'ve generated') ||
-          textLower.startsWith('here is the image') ||
-          textLower.startsWith('here is your image') ||
-          textLower.startsWith('here\'s the image') ||
-          textLower.startsWith('here\'s your image') ||
-          textLower.startsWith('image generated') ||
-          textLower.startsWith('task completed') ||
-          textLower.startsWith('✅ finished executing');
-
-      if (isGeneric && verifiedImageTags.isNotEmpty) {
-        contentToPersist = 'Here is your image:\n\n${verifiedImageTags.join('\n\n')}';
-      } else if (verifiedImageTags.isNotEmpty) {
-        contentToPersist = '$cleaned\n\n${verifiedImageTags.join('\n\n')}';
-      }
-    }
-
     final msgId = finalAssistant?.id ?? _uuid.v4();
     if (finalTps != null && finalTps > 0) {
       state = state.copyWith(
@@ -826,14 +735,6 @@ class ChatController extends StateNotifier<ChatState> {
       systemPrompt =
           'You are Oracle AI, a helpful, intelligent, and concise assistant. '
           'Oracle was created by Waris Singh.';
-    }
-
-    if (state.agentMode) {
-      const agentImageInstruction =
-          'You have full capabilities to generate images using the "generate_image" tool. When the user asks you to generate, create, draw, paint, design, or render an image, artwork, illustration, photo, or wallpaper, ALWAYS call the "generate_image" tool with a detailed, creative visual prompt and "1:1" aspect ratio unless specified otherwise.';
-      systemPrompt = systemPrompt.isEmpty
-          ? agentImageInstruction
-          : '$systemPrompt\n\n$agentImageInstruction';
     }
 
     if (systemPrompt.isNotEmpty) {

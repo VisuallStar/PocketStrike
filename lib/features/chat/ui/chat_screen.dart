@@ -1,6 +1,4 @@
-import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -276,21 +274,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 : (messages.isEmpty && chatState.streamingText.isEmpty)
                     ? EmptyState(
                         icon: chatState.localMode
-                            ? (activeLocal?.type == LocalModelType.imageModel
-                                ? AppIcons.image
-                                : AppIcons.cpu)
+                            ? AppIcons.cpu
                             : (chatState.agentMode ? AppIcons.bot : AppIcons.messageSquare),
                         title: chatState.localMode
-                            ? (activeLocal?.type == LocalModelType.imageModel
-                                ? 'Offline Image Generation'
-                                : '100% Offline Local AI')
+                            ? '100% Offline Local AI'
                             : (chatState.agentMode ? 'Autonomous Agent' : 'Start a conversation'),
                         message: chatState.localMode
                             ? (activeLocal != null
                                 ? (activeLocal.isLoadedInRam
-                                    ? '🟢 Loaded in RAM: ${activeLocal.name} (${activeLocal.type == LocalModelType.imageModel ? "${activeLocal.steps} steps" : activeLocal.quantization}, ${activeLocal.formattedRamUsage}). Ready to run!'
+                                    ? '🟢 Loaded in RAM: ${activeLocal.name} (${activeLocal.quantization}, ${activeLocal.formattedRamUsage}). Ready to run!'
                                     : '⚪ ${activeLocal.name} is not loaded in RAM yet. Tap above to load it into memory.')
-                                : 'Import and load a .gguf or image model to run on-device.')
+                                : 'Import and load a .gguf model to run on-device.')
                             : (chatState.agentMode
                                 ? 'Agent mode is ON — the model can plan and execute tools step by step.'
                                 : 'Ask anything. Switch between Chat, Agent & Local mode above.'),
@@ -349,12 +343,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                       }
                                     } else {
                                       // Non-Agent Mode:
-                                      if (chatState.isGeneratingImage) {
-                                        return _ImageGenerationLoadingCard(
-                                          prompt:
-                                              chatState.imageGenerationPrompt ?? '',
-                                        );
-                                      }
                                       return _StreamingBubble(
                                         text: chatState.streamingText,
                                       );
@@ -490,7 +478,6 @@ class _LocalModelStatusBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.glass;
     final isLoaded = model?.isLoadedInRam ?? false;
-    final isImage = model?.type == LocalModelType.imageModel;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
@@ -562,7 +549,7 @@ class _LocalModelStatusBanner extends StatelessWidget {
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
-                          isImage ? '🎨 Image' : '💬 Chat',
+                          '💬 Chat',
                           style: TextStyle(
                             fontSize: 9.5,
                             fontWeight: FontWeight.w600,
@@ -806,272 +793,6 @@ class _StreamingBubble extends StatelessWidget {
       createdAt: DateTime.now(),
     );
     return MessageBubble(message: fake, isStreaming: true);
-  }
-}
-
-/// Live dedicated image generation card with fill bar and live elapsed time.
-class _ImageGenerationLoadingCard extends StatefulWidget {
-  const _ImageGenerationLoadingCard({required this.prompt});
-
-  final String prompt;
-
-  @override
-  State<_ImageGenerationLoadingCard> createState() =>
-      _ImageGenerationLoadingCardState();
-}
-
-class _ImageGenerationLoadingCardState
-    extends State<_ImageGenerationLoadingCard>
-    with SingleTickerProviderStateMixin {
-  late Stopwatch _stopwatch;
-  late Timer _timer;
-  late AnimationController _pulseController;
-
-  @override
-  void initState() {
-    super.initState();
-    _stopwatch = Stopwatch()..start();
-    _timer = Timer.periodic(const Duration(milliseconds: 100), (t) {
-      if (mounted) setState(() {});
-    });
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    _stopwatch.stop();
-    _pulseController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.glass;
-    final elapsedSec = (_stopwatch.elapsedMilliseconds / 1000.0);
-    // Smooth progress calculation asymptotic towards ~95%
-    final progress = (1.0 - exp(-elapsedSec / 4.0)).clamp(0.06, 0.96);
-
-    final cleanPrompt = widget.prompt
-        .replaceFirst(RegExp(r'^/image\s*', caseSensitive: false), '')
-        .replaceFirst(RegExp(r'^/img\s*', caseSensitive: false), '')
-        .trim();
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Container(
-          width: MediaQuery.of(context).size.width * 0.86,
-          decoration: BoxDecoration(
-            color: tokens.glassColor,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: tokens.accent.withValues(alpha: 0.35 + _pulseController.value * 0.35),
-              width: 0.9,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: tokens.accent.withValues(alpha: 0.12 * _pulseController.value),
-                blurRadius: 16,
-                spreadRadius: 1,
-              ),
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.25),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Top Header Row
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: tokens.accent.withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          AppIcons.image,
-                          size: 14,
-                          color: tokens.accent,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Generating Image…',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.2,
-                          ),
-                        ),
-                      ),
-                      // Live Time Indicator
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.4),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: tokens.glassBorder.withValues(alpha: 0.3),
-                            width: 0.5,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.timer_outlined,
-                              size: 12,
-                              color: tokens.accent,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${elapsedSec.toStringAsFixed(1)}s',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.bold,
-                                fontFeatures: const [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Center Art Placeholder Skeleton
-                Container(
-                  height: 130,
-                  width: double.infinity,
-                  margin: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    color: tokens.glassBorder.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: tokens.glassBorder.withValues(alpha: 0.25),
-                      width: 0.6,
-                    ),
-                  ),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      // Pulsing Glow Center Orb
-                      Container(
-                        width: 60,
-                        height: 60,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: tokens.accent.withValues(
-                                alpha: 0.2 + _pulseController.value * 0.25,
-                              ),
-                              blurRadius: 30,
-                              spreadRadius: 8,
-                            ),
-                          ],
-                        ),
-                      ),
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.auto_awesome_rounded,
-                            size: 26,
-                            color: tokens.accent.withValues(
-                              alpha: 0.8 + _pulseController.value * 0.2,
-                            ),
-                          ),
-                          if (cleanPrompt.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
-                              child: Text(
-                                '"$cleanPrompt"',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: tokens.textSecondary,
-                                  fontSize: 11.5,
-                                  fontStyle: FontStyle.italic,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Bottom Progress Section
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Smooth Filling Progress Bar
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 5,
-                          backgroundColor: tokens.glassBorder.withValues(alpha: 0.25),
-                          valueColor: AlwaysStoppedAnimation<Color>(tokens.accent),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Synthesizing diffusion steps…',
-                            style: TextStyle(
-                              color: tokens.textSecondary,
-                              fontSize: 11,
-                            ),
-                          ),
-                          Text(
-                            '${(progress * 100).toInt()}%',
-                            style: TextStyle(
-                              color: tokens.accent,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 
