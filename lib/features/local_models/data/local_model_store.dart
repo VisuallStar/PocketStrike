@@ -142,8 +142,11 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
         .map((m) {
       if (presetMap.containsKey(m.id)) {
         final preset = presetMap[m.id]!;
-        final keepExistingPath =
-            m.filePath.isNotEmpty && File(m.filePath).existsSync();
+        final keepExistingPath = m.filePath.isNotEmpty &&
+            LocalModelInfo.isValidGgufFile(
+              m.filePath,
+              expectedBytes: preset.fileSizeBytes,
+            );
         return m.copyWith(
           name: preset.name,
           filePath: keepExistingPath ? m.filePath : preset.filePath,
@@ -152,6 +155,8 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
           quantization: preset.quantization,
           description: preset.description,
           type: preset.type,
+          isLoadedInRam: LocalLlamaNativeService.instance.loadedModelPath ==
+              (keepExistingPath ? m.filePath : preset.filePath),
         );
       }
       return m;
@@ -197,10 +202,28 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
 
       if (files.isEmpty) return null;
       final file = files.first;
-      final path = file.path;
+      var path = file.path;
       if (path == null) return null;
 
       final name = file.name;
+      if (!LocalModelInfo.isValidGgufFile(path)) {
+        state = state.copyWith(
+          errorMessage:
+              '"$name" is not a valid GGUF model (missing GGUF header or file is incomplete).',
+        );
+        return null;
+      }
+
+      // Copy out of volatile OS file_picker cache so Android never purges it
+      if (path.contains('/cache/')) {
+        final docDir = await getApplicationDocumentsDirectory();
+        final modelsDir = Directory('${docDir.path}/models');
+        if (!modelsDir.existsSync()) modelsDir.createSync(recursive: true);
+        final persistentPath = '${modelsDir.path}/$name';
+        await File(path).copy(persistentPath);
+        path = persistentPath;
+      }
+
       int size = 0;
       try {
         size = File(path).lengthSync();
@@ -315,51 +338,116 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
           },
         ),
       );
+      final tempFile = File(tempPath);
+      int existingBytes = 0;
+      if (tempFile.existsSync()) {
+        final len = tempFile.lengthSync();
+        if (len >= 4 && LocalModelInfo.hasGgufMagic(tempFile)) {
+          existingBytes = len;
+        } else {
+          tempFile.deleteSync();
+        }
+      }
+
+      final expectedPresetSize =
+          model.id.startsWith('preset_') ? model.fileSizeBytes : 0;
       int lastNotifUpdate = 0;
 
-      await dio.download(
-        url,
-        tempPath,
-        cancelToken: cancelToken,
-        onReceiveProgress: (received, total) {
-          if (total <= 0) {
-            total = model.fileSizeBytes > 0
-                ? model.fileSizeBytes
-                : 150 * 1024 * 1024;
-          }
-          final progress = (received / total).clamp(0.0, 1.0);
-          final recMb = (received / (1024 * 1024)).toStringAsFixed(1);
-          final totMb = (total / (1024 * 1024)).toStringAsFixed(1);
-          final statusStr =
-              '${(progress * 100).toStringAsFixed(0)}% • $recMb MB / $totMb MB';
+      if (expectedPresetSize <= 0 || existingBytes < expectedPresetSize) {
+        final response = await dio.get<ResponseBody>(
+          url,
+          cancelToken: cancelToken,
+          options: Options(
+            responseType: ResponseType.stream,
+            headers: {
+              'Accept-Encoding': 'identity',
+              if (existingBytes > 0) 'Range': 'bytes=$existingBytes-',
+            },
+            validateStatus: (s) => s != null && (s == 200 || s == 206),
+          ),
+        );
 
+        final isResume = response.statusCode == 206 && existingBytes > 0;
+        if (!isResume) {
+          existingBytes = 0;
+        }
+
+        final contentLen =
+            int.tryParse(response.headers.value('content-length') ?? '') ?? 0;
+        final totalBytes = isResume
+            ? (existingBytes + contentLen)
+            : (contentLen > 0 ? contentLen : model.fileSizeBytes);
+
+        final sink = tempFile.openWrite(
+          mode: isResume ? FileMode.append : FileMode.write,
+        );
+        int received = existingBytes;
+        try {
+          await for (final chunk in response.data!.stream) {
+            if (cancelToken.isCancelled) break;
+            sink.add(chunk);
+            received += chunk.length;
+
+            final denom = totalBytes > 0 ? totalBytes : 150 * 1024 * 1024;
+            final progress = (received / denom).clamp(0.0, 1.0);
+            final recMb = (received / (1024 * 1024)).toStringAsFixed(1);
+            final totMb = (denom / (1024 * 1024)).toStringAsFixed(1);
+            final statusStr =
+                '${(progress * 100).toStringAsFixed(0)}% • $recMb MB / $totMb MB';
+
+            final now = DateTime.now().millisecondsSinceEpoch;
+            if (now - lastNotifUpdate > 400 || progress >= 0.99) {
+              lastNotifUpdate = now;
+              state = state.copyWith(
+                downloadProgress: {...state.downloadProgress, model.id: progress},
+                downloadStatus: {...state.downloadStatus, model.id: statusStr},
+              );
+              notifService.showDownloadProgress(
+                id: notifId,
+                title: 'Oracle: Downloading ${model.name}',
+                body: statusStr,
+                progress: (progress * 100).toInt(),
+                maxProgress: 100,
+                ongoing: true,
+              );
+            }
+          }
+          await sink.flush();
+        } finally {
+          await sink.close();
+        }
+
+        if (cancelToken.isCancelled) {
+          if (tempFile.existsSync()) tempFile.deleteSync();
           state = state.copyWith(
-            downloadProgress: {...state.downloadProgress, model.id: progress},
-            downloadStatus: {...state.downloadStatus, model.id: statusStr},
+            clearDownloadingId: true,
+            downloadStatus: {...state.downloadStatus, model.id: 'Cancelled'},
           );
+          await notifService.cancelNotification(notifId);
+          return;
+        }
 
-          final now = DateTime.now().millisecondsSinceEpoch;
-          if (now - lastNotifUpdate > 800 || progress >= 0.99) {
-            lastNotifUpdate = now;
-            notifService.showDownloadProgress(
-              id: notifId,
-              title: 'Oracle: Downloading ${model.name}',
-              body: statusStr,
-              progress: (progress * 100).toInt(),
-              maxProgress: 100,
-              ongoing: true,
-            );
-          }
-        },
-      );
-
-      // Finalize file
-      final tempFile = File(tempPath);
-      if (tempFile.existsSync()) {
-        final finalFile = File(targetPath);
-        if (finalFile.existsSync()) finalFile.deleteSync();
-        tempFile.renameSync(targetPath);
+        if (totalBytes > 0 && received != totalBytes) {
+          throw StateError(
+            'Incomplete download ($received / $totalBytes bytes). Tap Download to resume.',
+          );
+        }
       }
+
+      if (!LocalModelInfo.isValidGgufFile(
+        tempPath,
+        expectedBytes: expectedPresetSize,
+      )) {
+        if (tempFile.existsSync()) tempFile.deleteSync();
+        throw StateError(
+          'Downloaded file failed GGUF integrity check (corrupt or truncated).',
+        );
+      }
+
+      // Finalize verified file atomically
+      final finalFile = File(targetPath);
+      if (finalFile.existsSync()) finalFile.deleteSync();
+      tempFile.renameSync(targetPath);
 
       // Success notification
       await notifService.showNotification(
@@ -394,21 +482,28 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
       await _saveModels(updated);
     } catch (e) {
       if (cancelToken.isCancelled) {
+        try {
+          final tempFile = File(tempPath);
+          if (tempFile.existsSync()) tempFile.deleteSync();
+        } catch (_) {}
         state = state.copyWith(
           clearDownloadingId: true,
           downloadStatus: {...state.downloadStatus, model.id: 'Cancelled'},
         );
       } else {
+        // Keep .part only when it has a valid GGUF header so retry can resume
+        try {
+          final tempFile = File(tempPath);
+          if (tempFile.existsSync() && !LocalModelInfo.hasGgufMagic(tempFile)) {
+            tempFile.deleteSync();
+          }
+        } catch (_) {}
         state = state.copyWith(
           clearDownloadingId: true,
           errorMessage: 'Download failed: $e',
           downloadStatus: {...state.downloadStatus, model.id: 'Failed'},
         );
       }
-      try {
-        final tempFile = File(tempPath);
-        if (tempFile.existsSync()) tempFile.deleteSync();
-      } catch (_) {}
       await notifService.cancelNotification(notifId);
     } finally {
       _cancelTokens.remove(model.id);
@@ -450,6 +545,27 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
           clearLoadingModelId: true,
           errorMessage:
               'GGUF file not found at "$effectivePath". Please download or import the model first.',
+        );
+        return;
+      }
+
+      final expectedBytes =
+          targetModel.id.startsWith('preset_') ? targetModel.fileSizeBytes : 0;
+      if (!LocalModelInfo.isValidGgufFile(
+        effectivePath,
+        expectedBytes: expectedBytes,
+      )) {
+        if (targetModel.id.startsWith('preset_') && file.existsSync()) {
+          try {
+            file.deleteSync();
+          } catch (_) {}
+        }
+        state = state.copyWith(
+          models: [...state.models],
+          isLoadingModel: false,
+          clearLoadingModelId: true,
+          errorMessage:
+              'Model file is incomplete or corrupted (failed GGUF integrity check). Please tap Download to get a clean file.',
         );
         return;
       }

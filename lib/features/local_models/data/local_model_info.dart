@@ -56,22 +56,65 @@ class LocalModelInfo {
       name.toLowerCase().contains('abliterated') ||
       name.toLowerCase().contains('uncensored');
 
-  bool get isDownloaded {
+  String get fileName {
+    final seg = filePath.split('/').last.trim();
+    return seg.isNotEmpty ? seg : name;
+  }
+
+  /// Checks whether [file] starts with the 4-byte "GGUF" magic header.
+  static bool hasGgufMagic(File file) {
     try {
-      final f = File(filePath);
-      if (f.existsSync() && f.lengthSync() > 0) return true;
-      final dlFile = File('/storage/emulated/0/Download/$name');
-      if (dlFile.existsSync() && dlFile.lengthSync() > 0) return true;
-    } catch (_) {}
+      if (!file.existsSync() || file.lengthSync() < 4) return false;
+      final raf = file.openSync(mode: FileMode.read);
+      try {
+        final header = raf.readSync(4);
+        return header.length == 4 &&
+            header[0] == 0x47 &&
+            header[1] == 0x47 &&
+            header[2] == 0x55 &&
+            header[3] == 0x46;
+      } finally {
+        raf.closeSync();
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Verifies [path] is an intact GGUF file (magic bytes, >1 MB, exact size when known).
+  static bool isValidGgufFile(String path, {int expectedBytes = 0}) {
+    try {
+      final f = File(path);
+      if (!f.existsSync()) return false;
+      final len = f.lengthSync();
+      if (len < 1024 * 1024) return false;
+      if (expectedBytes > 0 && len != expectedBytes) return false;
+      return hasGgufMagic(f);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool get isDownloaded {
+    final expected = id.startsWith('preset_') ? fileSizeBytes : 0;
+    if (isValidGgufFile(filePath, expectedBytes: expected)) return true;
+    final dlPath = '/storage/emulated/0/Download/$fileName';
+    if (dlPath != filePath && isValidGgufFile(dlPath, expectedBytes: expected)) {
+      return true;
+    }
     return false;
   }
 
   String get effectiveFilePath {
+    final expected = id.startsWith('preset_') ? fileSizeBytes : 0;
+    if (isValidGgufFile(filePath, expectedBytes: expected)) return filePath;
+    final dlPath = '/storage/emulated/0/Download/$fileName';
+    if (dlPath != filePath && isValidGgufFile(dlPath, expectedBytes: expected)) {
+      return dlPath;
+    }
     try {
-      final f = File(filePath);
-      if (f.existsSync()) return filePath;
-      final dlFile = File('/storage/emulated/0/Download/$name');
-      if (dlFile.existsSync()) return dlFile.path;
+      if (File(filePath).existsSync()) return filePath;
+      if (File(dlPath).existsSync()) return dlPath;
     } catch (_) {}
     return filePath;
   }
