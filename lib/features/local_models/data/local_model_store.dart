@@ -101,7 +101,7 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
   static List<LocalModelInfo> get defaultPresetModels => [
         LocalModelInfo(
           id: 'preset_qwen25_05b',
-          name: 'Copper 0.5B',
+          name: 'Copper 0.5',
           filePath: '/storage/emulated/0/Download/qwen2.5-0.5b-instruct-q4_k_m.gguf',
           downloadUrl: 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf',
           fileSizeBytes: 491400032, // ~468 MB
