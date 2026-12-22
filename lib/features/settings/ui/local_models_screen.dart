@@ -23,6 +23,20 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
     final state = ref.watch(localModelStoreProvider);
     final notifier = ref.read(localModelStoreProvider.notifier);
 
+    ref.listen<LocalModelState>(localModelStoreProvider, (prev, next) {
+      if (next.errorMessage != null &&
+          next.errorMessage != prev?.errorMessage &&
+          context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('⚠️ ${next.errorMessage}'),
+            backgroundColor: Colors.redAccent.shade700,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
+    });
+
     final totalRamGb = state.totalDeviceRamGb;
     final allocatedRamGb = state.totalAllocatedRamMb / 1024.0;
     final ramUsagePercent = (allocatedRamGb / totalRamGb).clamp(0.0, 1.0);
@@ -56,6 +70,39 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [
+          if (state.errorMessage != null) ...[
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.redAccent.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(tokens.radiusSm),
+                border: Border.all(
+                    color: Colors.redAccent.withValues(alpha: 0.45)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(AppIcons.alertCircle,
+                      color: Colors.redAccent, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      state.errorMessage!,
+                      style: const TextStyle(
+                          fontSize: 11.5, color: Colors.redAccent),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close,
+                        size: 16, color: Colors.redAccent),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: notifier.clearError,
+                  ),
+                ],
+              ),
+            ),
+          ],
           // 1. Device RAM Memory Gauge
           GlassCard(
             padding: const EdgeInsets.all(16),

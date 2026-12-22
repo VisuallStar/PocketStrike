@@ -1,6 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -96,7 +96,8 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
   static const _kLocalModelsKey = 'pocketstrike_local_models_json';
   static const _kActiveLocalModelIdKey = 'pocketstrike_active_local_model_id';
   static const _uuid = Uuid();
-  final Map<String, CancelToken> _cancelTokens = {};
+  final Map<String, HttpClient> _activeClients = {};
+  final Set<String> _cancelledIds = {};
 
   static List<LocalModelInfo> get defaultPresetModels => [
         LocalModelInfo(
@@ -273,6 +274,10 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
     }
   }
 
+  void clearError() {
+    state = state.copyWith(clearError: true);
+  }
+
   /// Downloads a GGUF model directly from HuggingFace to storage.
   Future<void> downloadModel(LocalModelInfo model) async {
     final url = model.downloadUrl;
@@ -284,9 +289,7 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
     }
 
     if (state.downloadingModelId == model.id) return;
-
-    final cancelToken = CancelToken();
-    _cancelTokens[model.id] = cancelToken;
+    _cancelledIds.remove(model.id);
 
     state = state.copyWith(
       downloadingModelId: model.id,
@@ -323,21 +326,12 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
     }
 
     final tempPath = '$targetPath.part';
+    final client = HttpClient()
+      ..autoUncompress = false
+      ..connectionTimeout = const Duration(seconds: 30);
+    _activeClients[model.id] = client;
 
     try {
-      final dio = Dio(
-        BaseOptions(
-          followRedirects: true,
-          maxRedirects: 10,
-          connectTimeout: const Duration(seconds: 30),
-          receiveTimeout: const Duration(minutes: 60),
-          headers: {
-            'User-Agent':
-                'Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36',
-            'Accept': '*/*',
-          },
-        ),
-      );
       final tempFile = File(tempPath);
       int existingBytes = 0;
       if (tempFile.existsSync()) {
@@ -354,38 +348,86 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
       int lastNotifUpdate = 0;
 
       if (expectedPresetSize <= 0 || existingBytes < expectedPresetSize) {
-        final response = await dio.get<ResponseBody>(
-          url,
-          cancelToken: cancelToken,
-          options: Options(
-            responseType: ResponseType.stream,
-            headers: {
-              'Accept-Encoding': 'identity',
-              if (existingBytes > 0) 'Range': 'bytes=$existingBytes-',
-            },
-            validateStatus: (s) => s != null && (s == 200 || s == 206),
-          ),
-        );
+        // Resolve redirects manually so Range and binary streaming stay intact across CDNs
+        var currentUri = Uri.parse(url);
+        HttpClientResponse? response;
+        for (var attempt = 0; attempt < 12; attempt++) {
+          if (_cancelledIds.contains(model.id)) break;
+          final req = await client.getUrl(currentUri);
+          req.followRedirects = false;
+          req.headers.set(
+            HttpHeaders.userAgentHeader,
+            'Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 Chrome/128.0.0.0 Mobile Safari/537.36',
+          );
+          req.headers.set(HttpHeaders.acceptHeader, '*/*');
+          req.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+          if (existingBytes > 0) {
+            req.headers.set(HttpHeaders.rangeHeader, 'bytes=$existingBytes-');
+          }
+
+          final res = await req.close().timeout(const Duration(seconds: 30));
+          if (res.statusCode == 301 ||
+              res.statusCode == 302 ||
+              res.statusCode == 303 ||
+              res.statusCode == 307 ||
+              res.statusCode == 308) {
+            final loc = res.headers.value(HttpHeaders.locationHeader);
+            await res.drain<void>();
+            if (loc == null || loc.isEmpty) {
+              throw StateError('Redirect missing Location header (${res.statusCode}).');
+            }
+            currentUri = currentUri.resolve(loc);
+            continue;
+          }
+          if (res.statusCode == 416 && existingBytes > 0) {
+            await res.drain<void>();
+            if (tempFile.existsSync()) tempFile.deleteSync();
+            existingBytes = 0;
+            continue;
+          }
+          if (res.statusCode != 200 && res.statusCode != 206) {
+            await res.drain<void>();
+            throw HttpException(
+              'HTTP ${res.statusCode} while downloading ${model.name}',
+              uri: currentUri,
+            );
+          }
+          response = res;
+          break;
+        }
+
+        if (_cancelledIds.contains(model.id)) {
+          if (tempFile.existsSync()) tempFile.deleteSync();
+          state = state.copyWith(
+            clearDownloadingId: true,
+            downloadStatus: {...state.downloadStatus, model.id: 'Cancelled'},
+          );
+          await notifService.cancelNotification(notifId);
+          return;
+        }
+
+        if (response == null) {
+          throw StateError('Too many redirects while downloading ${model.name}.');
+        }
 
         final isResume = response.statusCode == 206 && existingBytes > 0;
         if (!isResume) {
           existingBytes = 0;
         }
 
-        final contentLen =
-            int.tryParse(response.headers.value('content-length') ?? '') ?? 0;
+        final contentLen = response.contentLength;
         final totalBytes = isResume
-            ? (existingBytes + contentLen)
+            ? (contentLen > 0 ? existingBytes + contentLen : model.fileSizeBytes)
             : (contentLen > 0 ? contentLen : model.fileSizeBytes);
 
-        final sink = tempFile.openWrite(
+        final raf = await tempFile.open(
           mode: isResume ? FileMode.append : FileMode.write,
         );
         int received = existingBytes;
         try {
-          await for (final chunk in response.data!.stream) {
-            if (cancelToken.isCancelled) break;
-            sink.add(chunk);
+          await for (final chunk in response) {
+            if (_cancelledIds.contains(model.id)) break;
+            await raf.writeFrom(chunk);
             received += chunk.length;
 
             final denom = totalBytes > 0 ? totalBytes : 150 * 1024 * 1024;
@@ -396,28 +438,28 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
                 '${(progress * 100).toStringAsFixed(0)}% • $recMb MB / $totMb MB';
 
             final now = DateTime.now().millisecondsSinceEpoch;
-            if (now - lastNotifUpdate > 400 || progress >= 0.99) {
+            if (now - lastNotifUpdate > 350 || progress >= 0.99) {
               lastNotifUpdate = now;
               state = state.copyWith(
                 downloadProgress: {...state.downloadProgress, model.id: progress},
                 downloadStatus: {...state.downloadStatus, model.id: statusStr},
               );
-              notifService.showDownloadProgress(
+              unawaited(notifService.showDownloadProgress(
                 id: notifId,
                 title: 'Oracle: Downloading ${model.name}',
                 body: statusStr,
                 progress: (progress * 100).toInt(),
                 maxProgress: 100,
                 ongoing: true,
-              );
+              ));
             }
           }
-          await sink.flush();
+          await raf.flush();
         } finally {
-          await sink.close();
+          await raf.close();
         }
 
-        if (cancelToken.isCancelled) {
+        if (_cancelledIds.contains(model.id)) {
           if (tempFile.existsSync()) tempFile.deleteSync();
           state = state.copyWith(
             clearDownloadingId: true,
@@ -447,14 +489,19 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
       // Finalize verified file atomically
       final finalFile = File(targetPath);
       if (finalFile.existsSync()) finalFile.deleteSync();
-      tempFile.renameSync(targetPath);
+      try {
+        tempFile.renameSync(targetPath);
+      } catch (_) {
+        await tempFile.copy(targetPath);
+        if (tempFile.existsSync()) tempFile.deleteSync();
+      }
 
       // Success notification
-      await notifService.showNotification(
+      unawaited(notifService.showNotification(
         id: notifId,
         title: '✅ Model Download Complete',
-        body: '${model.name} saved to Downloads folder! Tap to load into RAM.',
-      );
+        body: '${model.name} saved! Tap Load into RAM to use offline.',
+      ));
 
       int fileSize = model.fileSizeBytes;
       try {
@@ -481,7 +528,7 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
 
       await _saveModels(updated);
     } catch (e) {
-      if (cancelToken.isCancelled) {
+      if (_cancelledIds.contains(model.id)) {
         try {
           final tempFile = File(tempPath);
           if (tempFile.existsSync()) tempFile.deleteSync();
@@ -506,16 +553,16 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
       }
       await notifService.cancelNotification(notifId);
     } finally {
-      _cancelTokens.remove(model.id);
+      _activeClients.remove(model.id);
+      _cancelledIds.remove(model.id);
+      client.close(force: true);
     }
   }
 
   /// Cancels an in-progress model download.
   void cancelDownload(String modelId) {
-    final token = _cancelTokens[modelId];
-    if (token != null && !token.isCancelled) {
-      token.cancel();
-    }
+    _cancelledIds.add(modelId);
+    _activeClients.remove(modelId)?.close(force: true);
   }
 
   /// Loads the selected model into RAM memory.
