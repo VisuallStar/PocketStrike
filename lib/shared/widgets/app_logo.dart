@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Inspired Robot Head AI Logo for PocketStrike.
+/// Minimalist AI Logo for Oracle.
 class AppLogo extends StatelessWidget {
   const AppLogo({
     super.key,
