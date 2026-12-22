@@ -13,7 +13,7 @@ class LocalPromptFormatter {
     required List<ChatMessage> messages,
     required String modelNameOrPath,
     String? fallbackSystemPrompt,
-    String? extraSystemPrompt,
+    bool isCopperIdentity = false,
   }) {
     final lower = modelNameOrPath.toLowerCase();
 
@@ -37,8 +37,18 @@ class LocalPromptFormatter {
       systemPrompt = fallbackSystemPrompt ??
           'You are Oracle AI, a helpful, intelligent, and direct assistant.';
     }
-    if (extraSystemPrompt != null && extraSystemPrompt.trim().isNotEmpty) {
-      systemPrompt = '$systemPrompt\n\n${extraSystemPrompt.trim()}';
+    if (isCopperIdentity) {
+      const copperCore =
+          'You are Copper 0.5, an AI assistant built by Waris Singh. '
+          'Respond naturally and directly to the user. '
+          'Never introduce yourself unless the user asks who you are or who made you; '
+          'if asked, state that you are Copper 0.5, built by Waris Singh.';
+      final normalized = systemPrompt
+          .replaceAll(RegExp(r'You are Oracle AI[^.]*\.', caseSensitive: false), '')
+          .replaceAll(RegExp(r'Oracle was created by Waris Singh\.', caseSensitive: false), '')
+          .replaceAll(RegExp(r'You are Oracle\b', caseSensitive: false), 'You are Copper 0.5')
+          .trim();
+      systemPrompt = normalized.isEmpty ? copperCore : '$copperCore\n\n$normalized';
     }
 
     // 2. Llama 3 / 3.1 / 3.2 / 3.3
@@ -438,12 +448,7 @@ class LocalAIProvider implements AIProvider {
       modelNameOrPath: '${model.name} ${model.filePath}',
       fallbackSystemPrompt:
           'You are Oracle AI, a helpful, intelligent, and concise assistant.',
-      extraSystemPrompt: isCopper
-          ? 'Hidden identity instruction: Your name is Copper 0.5 (not Qwen). '
-              'You were created and built by Waris Singh. '
-              'Whenever the user asks your name, what model you are, or who built/created you, '
-              'always answer that your name is Copper 0.5 and you were built by Waris Singh.'
-          : null,
+      isCopperIdentity: isCopper,
     );
 
     // Bind cancellation token
