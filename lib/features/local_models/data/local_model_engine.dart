@@ -39,16 +39,14 @@ class LocalPromptFormatter {
     }
     if (isCopperIdentity) {
       const copperCore =
-          'You are Copper 0.5, an AI assistant built by Waris Singh. '
-          'Respond naturally and directly to the user. '
-          'Never introduce yourself unless the user asks who you are or who made you; '
-          'if asked, state that you are Copper 0.5, built by Waris Singh.';
+          'You are Copper 0.5, a chill, sharp, and helpful AI created by Waris Singh. '
+          'Reply naturally, clearly, and concisely.';
       final normalized = systemPrompt
           .replaceAll(RegExp(r'You are Oracle AI[^.]*\.', caseSensitive: false), '')
           .replaceAll(RegExp(r'Oracle was created by Waris Singh\.', caseSensitive: false), '')
-          .replaceAll(RegExp(r'You are Oracle\b', caseSensitive: false), 'You are Copper 0.5')
+          .replaceAll(RegExp(r'You are Oracle[^.]*\.', caseSensitive: false), '')
           .trim();
-      systemPrompt = normalized.isEmpty ? copperCore : '$copperCore\n\n$normalized';
+      systemPrompt = normalized.isEmpty ? copperCore : '$copperCore $normalized';
     }
 
     // 2. Llama 3 / 3.1 / 3.2 / 3.3
@@ -441,8 +439,7 @@ class LocalAIProvider implements AIProvider {
     }
 
     // Format prompt using appropriate chat template for the loaded model
-    final isCopper = model.id == 'preset_qwen25_05b' ||
-        model.name.toLowerCase().contains('copper 0.5');
+    final isCopper = model.id == 'preset_qwen25_05b';
     final formattedPrompt = LocalPromptFormatter.format(
       messages: request.messages,
       modelNameOrPath: '${model.name} ${model.filePath}',
