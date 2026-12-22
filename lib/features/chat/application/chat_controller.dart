@@ -7,7 +7,7 @@ import 'package:pocketstrike/app/theme/theme_controller.dart';
 import 'package:pocketstrike/core/db/app_database.dart';
 import 'package:pocketstrike/core/models/chat_models.dart';
 import 'package:pocketstrike/features/agent/data/agent_engine.dart';
-import 'package:pocketstrike/features/agent/data/hermes_memory_store.dart';
+import 'package:pocketstrike/features/agent/data/extra_agent_tools.dart';
 import 'package:pocketstrike/features/agent/domain/agent_event.dart';
 import 'package:pocketstrike/features/agent/domain/agent_tool.dart';
 import 'package:pocketstrike/features/conversations/application/conversations_controller.dart';
@@ -38,6 +38,7 @@ class ChatState {
     this.streamingText = '',
     this.agentMode = false,
     this.localMode = false,
+    this.localWebSearch = false,
     this.demoMode = false,
     this.tokensPerSecond,
     this.tokenCount,
@@ -58,6 +59,9 @@ class ChatState {
 
   /// 100% Offline Local on-device GGUF / Image inference mode.
   final bool localMode;
+
+  /// Enables live DuckDuckGo web search augmentation for Local GGUF models.
+  final bool localWebSearch;
 
   /// Demo mode uses [MockProvider] for offline testing without API keys.
   final bool demoMode;
@@ -88,6 +92,7 @@ class ChatState {
     String? streamingText,
     bool? agentMode,
     bool? localMode,
+    bool? localWebSearch,
     bool? demoMode,
     double? tokensPerSecond,
     bool clearTokensPerSecond = false,
@@ -109,6 +114,7 @@ class ChatState {
       streamingText: streamingText ?? this.streamingText,
       agentMode: agentMode ?? this.agentMode,
       localMode: localMode ?? this.localMode,
+      localWebSearch: localWebSearch ?? this.localWebSearch,
       demoMode: demoMode ?? this.demoMode,
       tokensPerSecond: clearTokensPerSecond
           ? null
@@ -140,6 +146,10 @@ class ChatController extends StateNotifier<ChatState> {
 
   void toggleLocalMode(bool enabled) {
     state = state.copyWith(localMode: enabled, agentMode: false);
+  }
+
+  void toggleLocalWebSearch(bool enabled) {
+    state = state.copyWith(localWebSearch: enabled);
   }
 
   void setChatMode(ChatMode mode) {
@@ -250,19 +260,62 @@ class ChatController extends StateNotifier<ChatState> {
 
     final localStore = ref.read(localModelStoreProvider);
     final isImageRequest = (state.localMode && localStore.activeModel?.type == LocalModelType.imageModel) || isExplicitImage;
+    final isSearchCommand = lowerTrimmed.startsWith('/search ') ||
+        lowerTrimmed.startsWith('/web ');
+    final shouldRunLocalWebSearch = state.localMode &&
+        !isImageRequest &&
+        (state.localWebSearch || isSearchCommand);
 
     state = state.copyWith(
       isGenerating: true,
       isGeneratingImage: isImageRequest,
       imageGenerationPrompt: isImageRequest ? trimmed : null,
       streamingText: '',
-      status: isImageRequest ? 'Generating image…' : 'Thinking…',
+      status: isImageRequest
+          ? 'Generating image…'
+          : (shouldRunLocalWebSearch ? 'Searching web…' : 'Thinking…'),
       steps: const [],
       clearError: true,
     );
     _cancelToken = CancelToken();
 
     try {
+      if (shouldRunLocalWebSearch) {
+        final searchQuery = isSearchCommand
+            ? trimmed
+                .replaceFirst(RegExp(r'^/(?:search|web)\s+', caseSensitive: false), '')
+                .trim()
+            : trimmed;
+        if (searchQuery.isNotEmpty) {
+          final rawSearch = await ExtraAgentTools.searchWeb(
+            searchQuery,
+            maxResults: 4,
+            cancelToken: _cancelToken,
+          );
+          if (_cancelToken?.isCancelled ?? false) return;
+          // Cap search context so small local GGUF context windows stay healthy.
+          final clippedSearch = rawSearch.length > 1400
+              ? '${rawSearch.substring(0, 1400)}…'
+              : rawSearch;
+          final lastIdx =
+              history.lastIndexWhere((m) => m.role == MessageRole.user);
+          if (lastIdx != -1) {
+            final orig = history[lastIdx];
+            history[lastIdx] = ChatMessage(
+              id: orig.id,
+              role: orig.role,
+              content: '${orig.content}\n\n'
+                  '[Live Web Search Results for "$searchQuery":]\n'
+                  '$clippedSearch\n\n'
+                  'Use the live web search results above to answer accurately and concisely.',
+              attachments: orig.attachments,
+              createdAt: orig.createdAt,
+            );
+          }
+          state = state.copyWith(status: 'Thinking…');
+        }
+      }
+
       if (state.agentMode) {
         await _runAgent(
           conversationId: conversationId,
@@ -769,13 +822,10 @@ class ChatController extends StateNotifier<ChatState> {
           : '$systemPrompt\n\n$pPrompt';
     }
 
-    if (!state.localMode) {
-      final hermesContext = ref.read(hermesMemoryProvider.notifier).buildHermesSystemPrompt();
-      systemPrompt = systemPrompt.isEmpty
-          ? hermesContext
-          : '$systemPrompt\n\n$hermesContext';
-    } else if (systemPrompt.isEmpty) {
-      systemPrompt = 'You are PocketStrike AI, a helpful, intelligent, and concise assistant.';
+    if (systemPrompt.isEmpty) {
+      systemPrompt =
+          'You are Oracle AI, a helpful, intelligent, and concise assistant. '
+          'Oracle was created by Waris Singh.';
     }
 
     if (state.agentMode) {

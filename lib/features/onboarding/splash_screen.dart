@@ -52,7 +52,7 @@ class _SplashScreenState extends State<SplashScreen> {
             ),
             const SizedBox(height: 20),
             Text(
-              'PocketStrike',
+              'Oracle',
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             const SizedBox(height: 6),

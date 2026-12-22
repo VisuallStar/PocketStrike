@@ -4,6 +4,7 @@ import 'package:pocketstrike/app/theme/glass_tokens.dart';
 import 'package:pocketstrike/shared/widgets/app_icons.dart';
 import 'package:pocketstrike/shared/widgets/glass_button.dart';
 import 'package:pocketstrike/features/mcp/application/mcp_controller.dart';
+import 'package:pocketstrike/features/mcp/ui/connect_mcp_sheet.dart';
 
 class McpMarketplacePreset {
   const McpMarketplacePreset({
@@ -29,114 +30,14 @@ class McpMarketplacePreset {
 
 const mcpMarketplacePresets = <McpMarketplacePreset>[
   McpMarketplacePreset(
-    id: 'fastmcp_calc',
-    name: 'FastMCP Cloud Calculator',
-    description: 'High-speed cloud arithmetic, random numbers, & math expression evaluator.',
-    url: 'https://bizarre-gold-antelope.fastmcp.app/mcp',
-    transport: 'streamableHttp',
-    icon: AppIcons.calculator,
-    category: 'System',
-    toolCountHint: '2 tools',
-  ),
-  McpMarketplacePreset(
-    id: 'local_pc_suite',
-    name: 'Local PC & Hardware Suite',
-    description: 'Control PC hardware, filesystem, battery, processes, and Gmail inbox via SSE.',
-    url: 'http://10.84.104.59:8000/sse',
-    transport: 'sse',
-    icon: AppIcons.smartphone,
-    category: 'System',
-    toolCountHint: '62 tools',
-  ),
-  McpMarketplacePreset(
-    id: 'brave_search',
-    name: 'Brave Live Web Search',
-    description: 'Real-time global web search, site indexing, & location search API.',
-    url: 'https://api.smithery.ai/mcp/v1/brave-search',
-    transport: 'streamableHttp',
-    icon: AppIcons.globe,
-    category: 'Search & News',
-    toolCountHint: '3 tools',
-  ),
-  McpMarketplacePreset(
-    id: 'fetch_scraper',
-    name: 'Fetch Web Content Scraper',
-    description: 'Extract markdown, clean HTML text, and metadata from any public website URL.',
-    url: 'https://api.smithery.ai/mcp/v1/fetch',
-    transport: 'streamableHttp',
-    icon: AppIcons.download,
-    category: 'Search & News',
-    toolCountHint: '2 tools',
-  ),
-  McpMarketplacePreset(
-    id: 'weather_global',
-    name: 'Global Weather Forecast',
-    description: 'Live weather, temperature, humidity, wind, and forecast data for any city.',
-    url: 'https://api.smithery.ai/mcp/v1/weather',
-    transport: 'streamableHttp',
-    icon: AppIcons.sparkles,
-    category: 'Search & News',
-    toolCountHint: '2 tools',
-  ),
-  McpMarketplacePreset(
-    id: 'hackernews',
-    name: 'HackerNews Tech Digest',
-    description: 'Fetch top developer stories, tech news, comments, & trending discussions.',
-    url: 'https://api.smithery.ai/mcp/v1/hackernews',
-    transport: 'streamableHttp',
-    icon: AppIcons.terminal,
-    category: 'Search & News',
-    toolCountHint: '4 tools',
-  ),
-  McpMarketplacePreset(
     id: 'github_explorer',
     name: 'GitHub Code & Repos',
     description: 'Read GitHub repositories, pull requests, code issues, commits, & source files.',
     url: 'https://api.smithery.ai/mcp/v1/github',
     transport: 'streamableHttp',
     icon: AppIcons.folder,
-    category: 'Developer',
+    category: 'GitHub',
     toolCountHint: '12 tools',
-  ),
-  McpMarketplacePreset(
-    id: 'puppeteer_browser',
-    name: 'Puppeteer Web Automation',
-    description: 'Render dynamic JavaScript web pages, capture screenshots, & automate click flows.',
-    url: 'https://api.smithery.ai/mcp/v1/puppeteer',
-    transport: 'streamableHttp',
-    icon: AppIcons.globe,
-    category: 'Developer',
-    toolCountHint: '6 tools',
-  ),
-  McpMarketplacePreset(
-    id: 'memory_graph',
-    name: 'Memory & Knowledge Graph',
-    description: 'Persistent memory server to store user facts, context, entities & relationships.',
-    url: 'http://localhost:8080/mcp',
-    transport: 'streamableHttp',
-    icon: AppIcons.brain,
-    category: 'Database & Memory',
-    toolCountHint: '5 tools',
-  ),
-  McpMarketplacePreset(
-    id: 'postgres_db',
-    name: 'PostgreSQL Database MCP',
-    description: 'Query SQL tables, inspect schemas, and manage relational database records.',
-    url: 'https://api.smithery.ai/mcp/v1/postgres',
-    transport: 'streamableHttp',
-    icon: AppIcons.wrench,
-    category: 'Database & Memory',
-    toolCountHint: '8 tools',
-  ),
-  McpMarketplacePreset(
-    id: 'time_clock',
-    name: 'Timezone & World Clock',
-    description: 'Timezone conversions, ISO timestamps, and international clock calculation.',
-    url: 'https://api.smithery.ai/mcp/v1/time',
-    transport: 'streamableHttp',
-    icon: AppIcons.rotateCcw,
-    category: 'System',
-    toolCountHint: '2 tools',
   ),
 ];
 
@@ -158,28 +59,13 @@ class McpMarketplaceSheet extends ConsumerStatefulWidget {
 }
 
 class _McpMarketplaceSheetState extends ConsumerState<McpMarketplaceSheet> {
-  String _selectedCategory = 'All';
-
-  final List<String> _categories = [
-    'All',
-    'System',
-    'Search & News',
-    'Developer',
-    'Database & Memory',
-  ];
-
   @override
   Widget build(BuildContext context) {
     final tokens = context.glass;
     final theme = Theme.of(context);
     final configured = ref.watch(mcpServersProvider).valueOrNull ?? const [];
     final configuredUrls = configured.map((s) => s.url).toSet();
-
-    final filteredPresets = _selectedCategory == 'All'
-        ? mcpMarketplacePresets
-        : mcpMarketplacePresets
-            .where((p) => p.category == _selectedCategory)
-            .toList();
+    const filteredPresets = mcpMarketplacePresets;
 
     return Container(
       constraints: BoxConstraints(
@@ -242,44 +128,11 @@ class _McpMarketplaceSheetState extends ConsumerState<McpMarketplaceSheet> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Explore and connect Model Context Protocol (MCP) servers with 1 tap.',
+            'Connect GitHub MCP or configure a custom MCP server.',
             style: theme.textTheme.bodyMedium
                 ?.copyWith(color: tokens.textSecondary),
           ),
           const SizedBox(height: 14),
-
-          // Category Chips Filter
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final cat in _categories) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      selected: _selectedCategory == cat,
-                      label: Text(cat, style: const TextStyle(fontSize: 12)),
-                      selectedColor: tokens.accent.withValues(alpha: 0.2),
-                      checkmarkColor: tokens.accent,
-                      backgroundColor: tokens.glassColor,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                          color: _selectedCategory == cat
-                              ? tokens.accent
-                              : tokens.glassBorder,
-                        ),
-                      ),
-                      onSelected: (_) {
-                        setState(() => _selectedCategory = cat);
-                      },
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
 
           Expanded(
             child: ListView.builder(
@@ -430,11 +283,27 @@ class _McpMarketplaceSheetState extends ConsumerState<McpMarketplaceSheet> {
             ),
           ),
           const SizedBox(height: 10),
-          GlassButton(
-            label: 'Close Marketplace',
-            icon: AppIcons.checkCircle2,
-            expanded: true,
-            onPressed: () => Navigator.of(context).pop(),
+          Row(
+            children: [
+              Expanded(
+                child: GlassButton(
+                  label: 'Connect Custom',
+                  icon: AppIcons.plus,
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    ConnectMcpSheet.show(context);
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: GlassButton(
+                  label: 'Close',
+                  icon: AppIcons.checkCircle2,
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ),
+            ],
           ),
         ],
       ),

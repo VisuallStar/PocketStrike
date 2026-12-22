@@ -42,7 +42,7 @@ class GalleryController extends StateNotifier<AsyncValue<List<GalleryItem>>> {
                   final stat = f.statSync();
                   final fileName = f.uri.pathSegments.last;
                   final isSavedToPhone = File(
-                          '/storage/emulated/0/Pictures/PocketStrike/$fileName')
+                          '/storage/emulated/0/Pictures/Oracle/$fileName')
                       .existsSync();
                   items.add(GalleryItem(
                     filePath: f.path,
@@ -80,9 +80,9 @@ class GalleryController extends StateNotifier<AsyncValue<List<GalleryItem>>> {
         'saveImageToGallery',
         {
           'bytes': bytes,
-          'fileName': item.fileName.startsWith('PocketStrike_')
+          'fileName': item.fileName.startsWith('Oracle_')
               ? item.fileName
-              : 'PocketStrike_${DateTime.now().millisecondsSinceEpoch}.jpg',
+              : 'Oracle_${DateTime.now().millisecondsSinceEpoch}.jpg',
         },
       );
 
@@ -104,7 +104,7 @@ class GalleryController extends StateNotifier<AsyncValue<List<GalleryItem>>> {
         'shareImage',
         {
           'filePath': item.filePath,
-          'text': caption ?? 'Created with PocketStrike AI',
+          'text': caption ?? 'Created with Oracle AI',
         },
       );
       return result ?? false;

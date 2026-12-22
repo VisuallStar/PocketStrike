@@ -7,42 +7,10 @@ import 'package:pocketstrike/app/theme/glass_tokens.dart';
 import 'package:pocketstrike/app/theme/theme_controller.dart';
 import 'package:pocketstrike/shared/widgets/app_icons.dart';
 import 'package:pocketstrike/features/settings/ui/personas_sheet.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// Main settings menu grouping all app configurations into sleek glass tiles.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
-
-  Future<void> _openUrl(BuildContext context, String urlString) async {
-    final uri = Uri.parse(urlString);
-    try {
-      final launched = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
-      if (!launched) {
-        final fallbackLaunched = await launchUrl(
-          uri,
-          mode: LaunchMode.platformDefault,
-        );
-        if (!fallbackLaunched && context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not open $urlString')),
-          );
-        }
-      }
-    } catch (e) {
-      try {
-        await launchUrl(uri);
-      } catch (err) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Error opening link: $err')),
-          );
-        }
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -77,12 +45,6 @@ class SettingsScreen extends ConsumerWidget {
             title: 'System Personas',
             subtitle: 'General, Coding, Research & custom AI personas',
             onTap: () => PersonasSheet.show(context),
-          ),
-          _SettingsTile(
-            icon: AppIcons.sparkles,
-            title: 'Hermes Self-Evolving Agent',
-            subtitle: 'USER.md, MEMORY.md, SOUL.md & adaptive persona',
-            onTap: () => context.push(AppRoutes.settingsHermes),
           ),
           _SettingsTile(
             icon: AppIcons.sliders,
@@ -139,25 +101,8 @@ class SettingsScreen extends ConsumerWidget {
           _SettingsTile(
             icon: AppIcons.phoneInHand,
             title: 'Data & About',
-            subtitle: 'Built by Mohd Abuzar · Export chat history or wipe data',
+            subtitle: 'Built by Waris Singh · Export chat history or wipe data',
             onTap: () => context.push('/settings/about'),
-          ),
-
-          const SizedBox(height: 12),
-          const _SectionHeader(title: 'COMMUNITY & DEVELOPER'),
-          _SettingsTile(
-            customLeading: const _YouTubeLogo(),
-            title: 'Thevoidkernel youtube',
-            subtitle: 'https://www.youtube.com/@thevoidkernel',
-            onTap: () =>
-                _openUrl(context, 'https://www.youtube.com/@thevoidkernel'),
-          ),
-          _SettingsTile(
-            customLeading: const _GitHubLogo(),
-            title: 'Built by Mohd Abuzar',
-            subtitle: 'https://github.com/AbuZar-Ansarii',
-            onTap: () =>
-                _openUrl(context, 'https://github.com/AbuZar-Ansarii'),
           ),
           const SizedBox(height: 16),
         ],
@@ -380,71 +325,6 @@ class _SettingsTile extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _YouTubeLogo extends StatelessWidget {
-  const _YouTubeLogo();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(
-        color: const Color(0xFFFF0000).withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: const Color(0xFFFF0000).withValues(alpha: 0.35),
-          width: 0.8,
-        ),
-      ),
-      child: Center(
-        child: Container(
-          width: 18,
-          height: 13,
-          decoration: BoxDecoration(
-            color: const Color(0xFFFF0000),
-            borderRadius: BorderRadius.circular(3),
-          ),
-          child: const Center(
-            child: Icon(
-              Icons.play_arrow_rounded,
-              size: 10,
-              color: Colors.white,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GitHubLogo extends StatelessWidget {
-  const _GitHubLogo();
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.glass;
-    return Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(
-        color: tokens.accent.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: tokens.accent.withValues(alpha: 0.25),
-          width: 0.8,
-        ),
-      ),
-      child: Center(
-        child: Icon(
-          Icons.code_rounded,
-          color: tokens.accent,
-          size: 16,
         ),
       ),
     );

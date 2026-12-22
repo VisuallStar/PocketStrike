@@ -23,7 +23,7 @@ class PocketStrikeApp extends ConsumerWidget {
       themeMode: themeMode,
       builder: (context, light, dark) {
         return MaterialApp.router(
-          title: 'PocketStrike',
+          title: 'Oracle',
           debugShowCheckedModeBanner: false,
           theme: light,
           darkTheme: dark,

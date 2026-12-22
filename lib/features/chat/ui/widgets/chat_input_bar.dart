@@ -348,6 +348,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     final localStore = ref.watch(localModelStoreProvider);
     final activeLocal = localStore.activeModel;
     final isLocalImage = chatState.localMode && activeLocal?.type == LocalModelType.imageModel;
+    final isLocalChat = chatState.localMode && !isLocalImage;
     final generating = chatState.isGenerating;
 
     final currentSteps = activeLocal?.steps ?? 20;
@@ -371,6 +372,28 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          // Quick Web Search toggle chip when Local Chat LLM is active
+          if (isLocalChat)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  _buildImageChip(
+                    icon: AppIcons.globe,
+                    label: chatState.localWebSearch
+                        ? 'Web Search: ON'
+                        : 'Web Search: OFF',
+                    isActive: chatState.localWebSearch,
+                    onTap: () {
+                      ref
+                          .read(chatControllerProvider.notifier)
+                          .toggleLocalWebSearch(!chatState.localWebSearch);
+                    },
+                    tokens: tokens,
+                  ),
+                ],
+              ),
+            ),
           // Quick Image Generation Setting Chips ONLY when an Image Model is active
           if (isLocalImage)
             Padding(
@@ -500,9 +523,11 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
                         : (isLocalImage
                             ? 'Describe image to generate on-device...'
                             : (chatState.localMode
-                                ? 'Ask your local GGUF model offline...'
+                                ? (chatState.localWebSearch
+                                    ? 'Search web & ask local model...'
+                                    : 'Ask your local GGUF model (or /search)...')
                                 : (widget.enabled
-                                    ? 'Message PocketStrike…'
+                                    ? 'Message Oracle…'
                                     : 'Add a provider to start chatting'))),
                     hintStyle: TextStyle(
                       color: _isListening

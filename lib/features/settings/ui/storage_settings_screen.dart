@@ -91,7 +91,7 @@ class _StorageSettingsScreenState
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'The PocketStrike agent can only read, write, or list files inside '
+                  'The Oracle agent can only read, write, or list files inside '
                   'explicitly permitted root folders. Full device storage is never accessed.',
                   style: TextStyle(color: tokens.textSecondary),
                 ),

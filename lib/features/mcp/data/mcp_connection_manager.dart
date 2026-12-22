@@ -152,7 +152,7 @@ class McpConnectionManager {
     _setConnecting(server);
 
     final client = McpClient(
-      const Implementation(name: 'PocketStrike', version: '1.0.0'),
+      const Implementation(name: 'Oracle', version: '1.0.0'),
     );
 
     try {
@@ -256,7 +256,7 @@ class McpConnectionManager {
       createdAt: DateTime.now(),
     );
     final client = McpClient(
-      const Implementation(name: 'PocketStrike', version: '1.0.0'),
+      const Implementation(name: 'Oracle', version: '1.0.0'),
     );
     try {
       await client

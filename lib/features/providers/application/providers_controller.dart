@@ -10,7 +10,6 @@ import '../../../core/models/chat_models.dart';
 import '../../../core/storage/secure_keys.dart';
 import '../../agent/data/built_in_tools.dart';
 import '../../agent/data/cron_task_store.dart';
-import '../../agent/data/hermes_memory_store.dart';
 import '../../agent/domain/agent_tool.dart';
 import '../../conversations/application/conversations_controller.dart';
 import '../../mcp/application/mcp_controller.dart';
@@ -82,11 +81,9 @@ class ProviderResolver {
       }
     }
 
-    final hermesTools = _ref.read(hermesMemoryProvider.notifier).buildTools();
     final cronTools = _ref.read(cronTaskProvider.notifier).buildTools();
 
     return [
-      ...hermesTools,
       ...cronTools,
       ...BuiltInTools.all(),
       ...manager.toolsForServers(activeIds),

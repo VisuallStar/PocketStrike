@@ -46,7 +46,7 @@ class _ConnectMcpSheetState extends ConsumerState<ConnectMcpSheet> {
   bool _obscureToken = true;
 
   // OAuth Mode Controllers
-  String _oauthProvider = 'custom'; // 'custom' | 'notion' | 'linear' | 'slack' | 'github'
+  String _oauthProvider = 'custom'; // 'custom' | 'github'
   final _oauthTokenController = TextEditingController();
   final _oauthAuthUrlController = TextEditingController();
   final _oauthHeaderNameController = TextEditingController(text: 'Authorization');
@@ -137,10 +137,8 @@ class _ConnectMcpSheetState extends ConsumerState<ConnectMcpSheet> {
           headers[headerKey] = token;
         }
 
-        if (_oauthProvider == 'notion') {
-          headers['Notion-Version'] = '2022-06-28';
-        } else if (_oauthProvider == 'github') {
-          headers['User-Agent'] = 'PocketStrike-MCP';
+        if (_oauthProvider == 'github') {
+          headers['User-Agent'] = 'Oracle-MCP';
         }
       }
     }
@@ -382,7 +380,7 @@ class _ConnectMcpSheetState extends ConsumerState<ConnectMcpSheet> {
               ),
               const SizedBox(height: 16),
 
-              // Quick Presets
+              // Quick Presets (GitHub & Custom only)
               Text(
                 'QUICK PRESETS',
                 style: theme.textTheme.bodySmall?.copyWith(
@@ -398,44 +396,6 @@ class _ConnectMcpSheetState extends ConsumerState<ConnectMcpSheet> {
                 child: Row(
                   children: [
                     ActionChip(
-                      avatar: const Icon(AppIcons.zap, size: 14),
-                      label: const Text('FastMCP Calc'),
-                      backgroundColor: tokens.glassColor,
-                      onPressed: () => _applyPreset(
-                        name: 'FastMCP Calculator',
-                        url: 'https://bizarre-gold-antelope.fastmcp.app/mcp',
-                        transport: 'streamableHttp',
-                        authMode: _AuthMode.none,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    ActionChip(
-                      avatar: const Icon(AppIcons.smartphone, size: 14),
-                      label: const Text('PC Tools (SSE)'),
-                      backgroundColor: tokens.glassColor,
-                      onPressed: () => _applyPreset(
-                        name: 'Local PC Tools',
-                        url: 'http://10.84.104.59:8000/sse',
-                        transport: 'sse',
-                        authMode: _AuthMode.none,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    ActionChip(
-                      avatar: const Icon(Icons.menu_book_rounded, size: 14),
-                      label: const Text('Notion MCP'),
-                      backgroundColor: tokens.glassColor,
-                      onPressed: () => _applyPreset(
-                        name: 'Notion MCP',
-                        url: 'https://api.smithery.ai/mcp/v1/notion',
-                        transport: 'streamableHttp',
-                        authMode: _AuthMode.oauth,
-                        oauthProvider: 'notion',
-                        oauthAuthUrl: 'https://www.notion.so/my-integrations',
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    ActionChip(
                       avatar: const Icon(AppIcons.code, size: 14),
                       label: const Text('GitHub MCP'),
                       backgroundColor: tokens.glassColor,
@@ -448,26 +408,12 @@ class _ConnectMcpSheetState extends ConsumerState<ConnectMcpSheet> {
                     ),
                     const SizedBox(width: 8),
                     ActionChip(
-                      avatar: const Icon(Icons.bolt_rounded, size: 14),
-                      label: const Text('Linear MCP'),
+                      avatar: const Icon(AppIcons.plug, size: 14),
+                      label: const Text('Custom MCP'),
                       backgroundColor: tokens.glassColor,
                       onPressed: () => _applyPreset(
-                        name: 'Linear MCP',
-                        url: 'https://api.smithery.ai/mcp/v1/linear',
-                        transport: 'streamableHttp',
-                        authMode: _AuthMode.oauth,
-                        oauthProvider: 'linear',
-                        oauthAuthUrl: 'https://linear.app/settings/api',
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    ActionChip(
-                      avatar: const Icon(AppIcons.brain, size: 14),
-                      label: const Text('Local Memory'),
-                      backgroundColor: tokens.glassColor,
-                      onPressed: () => _applyPreset(
-                        name: 'Memory Server',
-                        url: 'http://localhost:8080/mcp',
+                        name: '',
+                        url: '',
                         transport: 'streamableHttp',
                         authMode: _AuthMode.none,
                       ),
@@ -482,7 +428,7 @@ class _ConnectMcpSheetState extends ConsumerState<ConnectMcpSheet> {
                 controller: _nameController,
                 decoration: InputDecoration(
                   labelText: 'Server Name (optional)',
-                  hintText: 'e.g. Linear MCP / Notion MCP / GitHub MCP',
+                  hintText: 'e.g. GitHub MCP or Custom MCP',
                   filled: true,
                   fillColor: tokens.glassColor,
                   border: OutlineInputBorder(
@@ -508,7 +454,7 @@ class _ConnectMcpSheetState extends ConsumerState<ConnectMcpSheet> {
                 decoration: InputDecoration(
                   labelText: 'Server URL',
                   hintText: _transport == 'sse'
-                      ? 'http://10.84.104.59:8000/sse'
+                      ? 'http://localhost:8000/sse'
                       : 'https://mcp.example.com/mcp',
                   filled: true,
                   fillColor: tokens.glassColor,
@@ -677,7 +623,7 @@ class _ConnectMcpSheetState extends ConsumerState<ConnectMcpSheet> {
                           controller: _headerNameController,
                           decoration: InputDecoration(
                             labelText: 'Header Key Name',
-                            hintText: 'e.g. X-API-Key, Notion-Version',
+                            hintText: 'e.g. X-API-Key',
                             filled: true,
                             fillColor: tokens.glassColor,
                             border: OutlineInputBorder(
@@ -809,38 +755,17 @@ class _ConnectMcpSheetState extends ConsumerState<ConnectMcpSheet> {
                         child: Row(
                           children: [
                             _buildOAuthProviderChip(
-                              id: 'custom',
-                              label: 'Any OAuth MCP',
-                              icon: AppIcons.globe,
-                              defaultAuthUrl: '',
-                            ),
-                            const SizedBox(width: 6),
-                            _buildOAuthProviderChip(
-                              id: 'notion',
-                              label: 'Notion',
-                              icon: Icons.menu_book_rounded,
-                              defaultAuthUrl: 'https://www.notion.so/my-integrations',
-                            ),
-                            const SizedBox(width: 6),
-                            _buildOAuthProviderChip(
-                              id: 'linear',
-                              label: 'Linear',
-                              icon: Icons.bolt_rounded,
-                              defaultAuthUrl: 'https://linear.app/settings/api',
-                            ),
-                            const SizedBox(width: 6),
-                            _buildOAuthProviderChip(
-                              id: 'slack',
-                              label: 'Slack',
-                              icon: Icons.chat_bubble_outline_rounded,
-                              defaultAuthUrl: 'https://api.slack.com/apps',
-                            ),
-                            const SizedBox(width: 6),
-                            _buildOAuthProviderChip(
                               id: 'github',
                               label: 'GitHub',
                               icon: AppIcons.code,
-                              defaultAuthUrl: 'https://github.com/settings/tokens/new?description=PocketStrike%20MCP&scopes=repo,read:org',
+                              defaultAuthUrl: 'https://github.com/settings/tokens/new?description=Oracle%20MCP&scopes=repo,read:org',
+                            ),
+                            const SizedBox(width: 6),
+                            _buildOAuthProviderChip(
+                              id: 'custom',
+                              label: 'Custom OAuth',
+                              icon: AppIcons.globe,
+                              defaultAuthUrl: '',
                             ),
                           ],
                         ),
@@ -960,7 +885,7 @@ class _ConnectMcpSheetState extends ConsumerState<ConnectMcpSheet> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        '💡 Paste either the direct access token or the full redirect URL — PocketStrike auto-extracts the token and stores it with AES-GCM encryption in Android Keystore.',
+                        '💡 Paste either the direct access token or the full redirect URL — Oracle auto-extracts the token and stores it with AES-GCM encryption in Android Keystore.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           fontSize: 10,
                           color: tokens.textSecondary,
@@ -1195,13 +1120,7 @@ class _ConnectMcpSheetState extends ConsumerState<ConnectMcpSheet> {
           if (defaultAuthUrl.isNotEmpty) {
             _oauthAuthUrlController.text = defaultAuthUrl;
           }
-          if (id == 'notion' && _urlController.text.trim().isEmpty) {
-            _urlController.text = 'https://api.smithery.ai/mcp/v1/notion';
-          } else if (id == 'linear' && _urlController.text.trim().isEmpty) {
-            _urlController.text = 'https://api.smithery.ai/mcp/v1/linear';
-          } else if (id == 'slack' && _urlController.text.trim().isEmpty) {
-            _urlController.text = 'https://api.smithery.ai/mcp/v1/slack';
-          } else if (id == 'github' && _urlController.text.trim().isEmpty) {
+          if (id == 'github' && _urlController.text.trim().isEmpty) {
             _urlController.text = 'https://api.smithery.ai/mcp/v1/github';
           }
         });
