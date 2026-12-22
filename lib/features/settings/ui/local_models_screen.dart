@@ -148,10 +148,10 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
           ),
           const SizedBox(height: 16),
 
-          // 3. Model Library (Copper 0.5 + Imported Models)
+          // 3. Model Library (Copper 0.5 B + Imported Models)
           _buildSectionHeader(
             title: '💬 MODEL LIBRARY (${libraryModels.length})',
-            subtitle: 'Copper 0.5 preset and any local .gguf models imported from storage.',
+            subtitle: 'Copper 0.5 B preset and any local .gguf models imported from storage.',
             icon: AppIcons.messageSquare,
             color: tokens.accent,
             tokens: tokens,
@@ -192,7 +192,7 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '1. Download Copper 0.5 directly above, or download any .gguf model from Hugging Face.\n'
+                  '1. Download Copper 0.5 B directly above, or download any .gguf model from Hugging Face.\n'
                   '2. Tap "Import .GGUF / Model from Storage" above to add your own .gguf file.\n'
                   '3. Tap "Load into RAM" and start chatting privately on-device.',
                   style: TextStyle(
@@ -847,23 +847,69 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
 
               const SizedBox(height: 8),
 
-              // Delete Model Button
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  icon: Icon(AppIcons.trash,
-                      size: 13, color: Colors.redAccent),
-                  label: const Text(
-                    'Remove Model',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.redAccent,
+              // Rename & Remove Model Buttons
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton.icon(
+                    icon: Icon(Icons.edit_outlined,
+                        size: 13, color: tokens.accent),
+                    label: Text(
+                      'Rename',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: tokens.accent,
+                      ),
                     ),
+                    onPressed: () async {
+                      final ctrl = TextEditingController(text: model.name);
+                      final updatedName = await showDialog<String>(
+                        context: context,
+                        builder: (dialogCtx) => AlertDialog(
+                          title: const Text('Rename Model'),
+                          content: TextField(
+                            controller: ctrl,
+                            autofocus: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Model Name',
+                              hintText: 'e.g. Copper 0.5 B',
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(dialogCtx),
+                              child: const Text('Cancel'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(
+                                  dialogCtx, ctrl.text.trim()),
+                              child: const Text('Save'),
+                            ),
+                          ],
+                        ),
+                      );
+                      ctrl.dispose();
+                      if (updatedName != null && updatedName.isNotEmpty) {
+                        await notifier.renameModel(model.id, updatedName);
+                      }
+                    },
                   ),
-                  onPressed: () {
-                    notifier.deleteModel(model.id);
-                  },
-                ),
+                  const SizedBox(width: 8),
+                  TextButton.icon(
+                    icon: Icon(AppIcons.trash,
+                        size: 13, color: Colors.redAccent),
+                    label: const Text(
+                      'Remove Model',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.redAccent,
+                      ),
+                    ),
+                    onPressed: () {
+                      notifier.deleteModel(model.id);
+                    },
+                  ),
+                ],
               ),
             ],
           ],

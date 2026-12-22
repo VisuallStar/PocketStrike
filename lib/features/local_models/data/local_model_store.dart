@@ -101,7 +101,7 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
   static List<LocalModelInfo> get defaultPresetModels => [
         LocalModelInfo(
           id: 'preset_qwen25_05b',
-          name: 'Copper 0.5',
+          name: 'Copper 0.5 B',
           filePath: '/storage/emulated/0/Download/qwen2.5-0.5b-instruct-q4_k_m.gguf',
           downloadUrl: 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf',
           fileSizeBytes: 491400032, // ~468 MB
@@ -142,8 +142,12 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
         .map((m) {
       if (presetMap.containsKey(m.id)) {
         final preset = presetMap[m.id]!;
+        final lowerName = m.name.toLowerCase();
+        final shouldMigrateName = lowerName.contains('qwen') ||
+            m.name == 'Copper 0.5' ||
+            m.name == 'Copper 0.5B';
         return m.copyWith(
-          name: preset.name,
+          name: shouldMigrateName ? preset.name : m.name,
           downloadUrl: preset.downloadUrl,
           fileSizeBytes: preset.fileSizeBytes,
           quantization: preset.quantization,
@@ -571,6 +575,21 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
     final updated = state.models.map((m) {
       if (m.id == modelId) {
         return m.copyWith(type: type);
+      }
+      return m;
+    }).toList();
+
+    state = state.copyWith(models: updated);
+    await _saveModels(updated);
+  }
+
+  /// Renames a model's display name without modifying its file path.
+  Future<void> renameModel(String modelId, String newName) async {
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty) return;
+    final updated = state.models.map((m) {
+      if (m.id == modelId) {
+        return m.copyWith(name: trimmed);
       }
       return m;
     }).toList();

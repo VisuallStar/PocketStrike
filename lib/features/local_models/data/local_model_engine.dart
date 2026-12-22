@@ -39,8 +39,9 @@ class LocalPromptFormatter {
     }
     if (isCopperIdentity) {
       const copperCore =
-          'You are Copper 0.5, a chill, sharp, and helpful AI created by Waris Singh. '
-          'Reply naturally, clearly, and concisely.';
+          'Inbuilt Soul & Identity: Your name is Copper 0.5 B, an intelligent, calm, and witty AI created by Waris Singh. '
+          'Personality: Warm, grounded, sharp, and conversational—speak naturally like a smart friend, never stiff or robotic. '
+          'Reply clearly and helpfully.';
       final normalized = systemPrompt
           .replaceAll(RegExp(r'You are Oracle AI[^.]*\.', caseSensitive: false), '')
           .replaceAll(RegExp(r'Oracle was created by Waris Singh\.', caseSensitive: false), '')
