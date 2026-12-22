@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pocketstrike/core/services/notification_service.dart';
@@ -95,24 +96,32 @@ final localModelStoreProvider =
 class LocalModelStoreNotifier extends Notifier<LocalModelState> {
   static const _kLocalModelsKey = 'pocketstrike_local_models_json';
   static const _kActiveLocalModelIdKey = 'pocketstrike_active_local_model_id';
+  static const _kBundledModelId = 'preset_copper_05';
+  static const _kBundledAssetPath = 'assets/models/copper-0.5-q4_k_m.gguf';
+  static const _kBundledFileName = 'copper-0.5-q4_k_m.gguf';
+  static const _kBundledFileSize = 397813216;
+  static const _kBundledReleaseUrl =
+      'https://github.com/VisuallStar/PocketStrike/releases/download/v1.0-copper/copper-0.5-q4_k_m.gguf';
+  static const _assetChannel = MethodChannel('com.pocketstrike.app/assets');
   static const _uuid = Uuid();
   final Map<String, CancelToken> _cancelTokens = {};
+  Future<void>? _extractingFuture;
 
   static List<LocalModelInfo> get defaultPresetModels => [
         LocalModelInfo(
-          id: 'preset_qwen25_05b',
+          id: _kBundledModelId,
           name: 'Copper 0.5 B',
-          filePath: '/storage/emulated/0/Download/qwen2.5-0.5b-instruct-q4_k_m.gguf',
-          downloadUrl: 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf',
-          fileSizeBytes: 491400032, // ~468 MB
+          filePath: _kBundledFileName,
+          downloadUrl: _kBundledReleaseUrl,
+          fileSizeBytes: _kBundledFileSize,
           type: LocalModelType.chatGguf,
           quantization: 'Q4_K_M',
           isLoadedInRam: false,
-          ramUsageMb: 450,
+          ramUsageMb: 440,
           contextSize: 2048,
           threads: 4,
           gpuLayers: 0,
-          description: 'Compact 0.5B on-device model built for fast private reasoning.',
+          description: 'Built-in permanent Copper 0.5 B on-device model.',
           isDefault: true,
           importedAt: DateTime.now(),
         ),
@@ -134,7 +143,7 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
       } catch (_) {}
     }
 
-    // Keep only active library preset (Qwen 2.5 0.5B) + user-imported models
+    // Keep only permanent built-in Copper 0.5 B + user-imported custom models
     final presetMap = {for (final p in defaultPresetModels) p.id: p};
     final prevCount = models.length;
     models = models
@@ -153,9 +162,14 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
           quantization: preset.quantization,
           description: preset.description,
           type: preset.type,
+          isLoadedInRam: LocalLlamaNativeService.instance.loadedModelPath ==
+              m.effectiveFilePath,
         );
       }
-      return m;
+      return m.copyWith(
+        isLoadedInRam:
+            LocalLlamaNativeService.instance.loadedModelPath == m.effectiveFilePath,
+      );
     }).toList();
 
     // Merge missing default presets
@@ -173,6 +187,10 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
         ? activeId
         : null;
 
+    if (Platform.isAndroid) {
+      Future.microtask(ensureBundledModelReady);
+    }
+
     return LocalModelState(
       models: models,
       activeModelId: resolvedActiveId ??
@@ -187,6 +205,62 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
     final prefs = ref.read(sharedPreferencesProvider);
     final rawJson = jsonEncode(models.map((m) => m.toJson()).toList());
     await prefs.setString(_kLocalModelsKey, rawJson);
+  }
+
+  /// Ensures the APK-bundled Copper 0.5 B GGUF is extracted to app storage.
+  Future<void> ensureBundledModelReady() {
+    return _extractingFuture ??= _runBundledExtraction().whenComplete(() {
+      _extractingFuture = null;
+    });
+  }
+
+  Future<void> _runBundledExtraction() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final docDir = await getApplicationDocumentsDirectory();
+      final targetPath = '${docDir.path}/$_kBundledFileName';
+      final targetFile = File(targetPath);
+
+      if (!targetFile.existsSync() ||
+          targetFile.lengthSync() != _kBundledFileSize) {
+        state = state.copyWith(
+          downloadingModelId: _kBundledModelId,
+          downloadProgress: {...state.downloadProgress, _kBundledModelId: 0.2},
+          downloadStatus: {
+            ...state.downloadStatus,
+            _kBundledModelId: 'Installing built-in Copper 0.5 B…',
+          },
+        );
+        await _assetChannel.invokeMethod<bool>('extractAsset', {
+          'assetKey': _kBundledAssetPath,
+          'targetPath': targetPath,
+        });
+      }
+
+      if (targetFile.existsSync() && targetFile.lengthSync() > 0) {
+        final actualSize = targetFile.lengthSync();
+        final updated = state.models.map((m) {
+          if (m.id == _kBundledModelId) {
+            return m.copyWith(
+              filePath: targetPath,
+              fileSizeBytes: actualSize,
+            );
+          }
+          return m;
+        }).toList();
+        state = state.copyWith(
+          models: updated,
+          clearDownloadingId: state.downloadingModelId == _kBundledModelId,
+          downloadProgress: {...state.downloadProgress, _kBundledModelId: 1.0},
+          downloadStatus: {...state.downloadStatus, _kBundledModelId: 'Ready'},
+        );
+        await _saveModels(updated);
+      }
+    } catch (_) {
+      if (state.downloadingModelId == _kBundledModelId) {
+        state = state.copyWith(clearDownloadingId: true);
+      }
+    }
   }
 
   /// Imports a local GGUF / image model file from storage.
@@ -448,7 +522,12 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
     }
 
     try {
-      final effectivePath = targetModel.effectiveFilePath;
+      if (modelId == _kBundledModelId && !File(targetModel.effectiveFilePath).existsSync()) {
+        await ensureBundledModelReady();
+      }
+      final currentModel =
+          state.models.where((m) => m.id == modelId).firstOrNull ?? targetModel;
+      final effectivePath = currentModel.effectiveFilePath;
       final file = File(effectivePath);
       if (!file.existsSync()) {
         state = state.copyWith(
@@ -461,7 +540,7 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
       }
 
       final success = await LocalLlamaNativeService.instance.loadModel(
-        targetModel.copyWith(filePath: effectivePath),
+        currentModel.copyWith(filePath: effectivePath),
       );
       if (!success) {
         state = state.copyWith(

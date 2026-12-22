@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:pocketstrike/features/agent/data/cron_task_store.dart';
+import 'package:pocketstrike/features/local_models/data/local_model_store.dart';
 import 'package:pocketstrike/features/telegram/telegram_service.dart';
 import 'router.dart';
 import 'theme/app_theme.dart';
@@ -15,9 +16,10 @@ class PocketStrikeApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
     final themeMode = ref.watch(themeModeProvider);
-    // Eagerly initialize cron task background engine & Telegram bridge on app startup
+    // Eagerly initialize cron task background engine, Telegram bridge, and bundled Copper model
     ref.watch(cronTaskProvider);
     ref.watch(telegramServiceProvider);
+    ref.watch(localModelStoreProvider);
 
     return _AnimatedThemeBuilder(
       themeMode: themeMode,

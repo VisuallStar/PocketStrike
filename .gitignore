@@ -45,3 +45,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Bundled large GGUF model downloaded in CI from GitHub Releases
+assets/models/*.gguf

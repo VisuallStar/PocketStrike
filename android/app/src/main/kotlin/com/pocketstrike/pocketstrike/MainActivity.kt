@@ -18,6 +18,40 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.pocketstrike.app/assets").setMethodCallHandler { call, result ->
+            if (call.method == "extractAsset") {
+                val assetKey = call.argument<String>("assetKey")
+                val targetPath = call.argument<String>("targetPath")
+                if (assetKey.isNullOrBlank() || targetPath.isNullOrBlank()) {
+                    result.error("INVALID_ARGS", "assetKey and targetPath are required", null)
+                    return@setMethodCallHandler
+                }
+                Thread {
+                    try {
+                        val dest = File(targetPath)
+                        dest.parentFile?.mkdirs()
+                        val tmp = File("$targetPath.tmp")
+                        applicationContext.assets.open("flutter_assets/$assetKey").use { input ->
+                            FileOutputStream(tmp).use { output ->
+                                input.copyTo(output, bufferSize = 65536)
+                                output.fd.sync()
+                            }
+                        }
+                        if (dest.exists()) dest.delete()
+                        if (!tmp.renameTo(dest)) {
+                            tmp.copyTo(dest, overwrite = true)
+                            tmp.delete()
+                        }
+                        runOnUiThread { result.success(true) }
+                    } catch (e: Exception) {
+                        runOnUiThread { result.error("EXTRACT_FAILED", e.localizedMessage ?: "Unknown error", null) }
+                    }
+                }.start()
+            } else {
+                result.notImplemented()
+            }
+        }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "saveImageToGallery" -> {

@@ -33,6 +33,12 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Download built-in Copper 0.5 B GGUF model
+        run: |
+          mkdir -p assets/models
+          curl -fL "https://github.com/VisuallStar/PocketStrike/releases/download/v1.0-copper/copper-0.5-q4_k_m.gguf" -o assets/models/copper-0.5-q4_k_m.gguf
+          ls -lh assets/models/copper-0.5-q4_k_m.gguf
+
       - name: Install Flutter dependencies
         run: flutter pub get
 

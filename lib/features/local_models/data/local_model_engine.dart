@@ -440,7 +440,9 @@ class LocalAIProvider implements AIProvider {
     }
 
     // Format prompt using appropriate chat template for the loaded model
-    final isCopper = model.id == 'preset_qwen25_05b';
+    final isCopper = model.id == 'preset_copper_05' ||
+        model.id == 'preset_qwen25_05b' ||
+        model.name.toLowerCase().contains('copper 0.5');
     final formattedPrompt = LocalPromptFormatter.format(
       messages: request.messages,
       modelNameOrPath: '${model.name} ${model.filePath}',

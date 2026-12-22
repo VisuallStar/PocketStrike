@@ -192,8 +192,8 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '1. Download Copper 0.5 B directly above, or download any .gguf model from Hugging Face.\n'
-                  '2. Tap "Import .GGUF / Model from Storage" above to add your own .gguf file.\n'
+                  '1. Copper 0.5 B is built permanently into the app.\n'
+                  '2. Tap "Import .GGUF / Model from Storage" above to add any custom .gguf file.\n'
                   '3. Tap "Load into RAM" and start chatting privately on-device.',
                   style: TextStyle(
                     fontSize: 11.5,
