@@ -527,8 +527,9 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
     await _saveModels(updated);
   }
 
-  /// Deletes an imported model from the list.
+  /// Deletes an imported custom model from the list (built-in preset cannot be removed).
   Future<void> deleteModel(String modelId) async {
+    if (modelId.startsWith('preset_')) return;
     if (state.activeModelId == modelId) {
       try {
         await LocalLlamaNativeService.instance.unload();

@@ -10,7 +10,6 @@ import 'package:pocketstrike/shared/widgets/app_icons.dart';
 import 'package:pocketstrike/shared/widgets/app_logo.dart';
 import 'package:pocketstrike/features/agent/data/cron_task_store.dart';
 import 'package:pocketstrike/features/conversations/application/conversations_controller.dart';
-import 'package:pocketstrike/features/gallery/application/gallery_controller.dart';
 import 'package:pocketstrike/features/providers/application/providers_controller.dart';
 import 'package:pocketstrike/features/mcp/ui/connect_mcp_sheet.dart';
 import 'conversation_list.dart';
@@ -234,70 +233,6 @@ class _AppDrawerState extends ConsumerState<AppDrawer> {
                       ),
                     ),
                   ),
-
-                  // ---- Dedicated AI Image Gallery Bar (Below Tasks & Reminders) ----
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-                    child: Material(
-                      color: tokens.glassColor,
-                      borderRadius: BorderRadius.circular(tokens.radiusSm),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(tokens.radiusSm),
-                        onTap: () {
-                          Navigator.of(context).maybePop();
-                          context.push(AppRoutes.gallery);
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(tokens.radiusSm),
-                            border: Border.all(color: tokens.glassBorder, width: 0.8),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(AppIcons.image, size: 16, color: tokens.accent),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'AI Image Gallery',
-                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                ),
-                              ),
-                              Consumer(
-                                builder: (context, ref, _) {
-                                  final images = ref.watch(galleryImagesProvider);
-                                  final count = images.valueOrNull?.length ?? 0;
-                                  return Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: tokens.accent.withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                          color: tokens.accent
-                                              .withValues(alpha: 0.4)),
-                                    ),
-                                    child: Text(
-                                      '$count Img',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        color: tokens.accent,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
 
                   // ---- 2. Search Chat Section ----
                   Padding(

@@ -894,21 +894,33 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
                       }
                     },
                   ),
-                  const SizedBox(width: 8),
-                  TextButton.icon(
-                    icon: Icon(AppIcons.trash,
-                        size: 13, color: Colors.redAccent),
-                    label: const Text(
-                      'Remove Model',
+                  if (model.id.startsWith('preset_')) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      'Built-in (Permanent)',
                       style: TextStyle(
                         fontSize: 11,
-                        color: Colors.redAccent,
+                        color: tokens.textSecondary,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    onPressed: () {
-                      notifier.deleteModel(model.id);
-                    },
-                  ),
+                  ] else ...[
+                    const SizedBox(width: 8),
+                    TextButton.icon(
+                      icon: Icon(AppIcons.trash,
+                          size: 13, color: Colors.redAccent),
+                      label: const Text(
+                        'Remove Model',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.redAccent,
+                        ),
+                      ),
+                      onPressed: () {
+                        notifier.deleteModel(model.id);
+                      },
+                    ),
+                  ],
                 ],
               ),
             ],

@@ -16,7 +16,6 @@ import 'package:pocketstrike/features/settings/ui/model_params_screen.dart';
 import 'package:pocketstrike/features/settings/ui/provider_edit_screen.dart';
 import 'package:pocketstrike/features/settings/ui/providers_settings_screen.dart';
 import 'package:pocketstrike/features/settings/ui/settings_screen.dart';
-import 'package:pocketstrike/features/gallery/ui/gallery_screen.dart';
 import 'package:pocketstrike/features/settings/ui/storage_settings_screen.dart';
 import 'package:pocketstrike/features/settings/ui/telegram_settings_screen.dart';
 
@@ -25,7 +24,6 @@ abstract class AppRoutes {
   static const splash = '/splash';
   static const onboarding = '/onboarding';
   static const chat = '/chat';
-  static const gallery = '/gallery';
   static const settings = '/settings';
   static const settingsProviders = '/settings/providers';
   static const settingsProviderEdit = '/settings/providers/edit';
@@ -73,10 +71,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '${AppRoutes.chat}/:id',
         builder: (context, state) =>
             HomeShell(conversationId: state.pathParameters['id']),
-      ),
-      GoRoute(
-        path: AppRoutes.gallery,
-        builder: (context, state) => const GalleryScreen(),
       ),
       GoRoute(
         path: AppRoutes.settings,
