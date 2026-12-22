@@ -13,6 +13,7 @@ class LocalPromptFormatter {
     required List<ChatMessage> messages,
     required String modelNameOrPath,
     String? fallbackSystemPrompt,
+    String? extraSystemPrompt,
   }) {
     final lower = modelNameOrPath.toLowerCase();
 
@@ -35,6 +36,9 @@ class LocalPromptFormatter {
     if (systemPrompt.isEmpty) {
       systemPrompt = fallbackSystemPrompt ??
           'You are Oracle AI, a helpful, intelligent, and direct assistant.';
+    }
+    if (extraSystemPrompt != null && extraSystemPrompt.trim().isNotEmpty) {
+      systemPrompt = '$systemPrompt\n\n${extraSystemPrompt.trim()}';
     }
 
     // 2. Llama 3 / 3.1 / 3.2 / 3.3
@@ -427,10 +431,19 @@ class LocalAIProvider implements AIProvider {
     }
 
     // Format prompt using appropriate chat template for the loaded model
+    final isCopper = model.id == 'preset_qwen25_05b' ||
+        model.name.toLowerCase().contains('copper 0.5');
     final formattedPrompt = LocalPromptFormatter.format(
       messages: request.messages,
       modelNameOrPath: '${model.name} ${model.filePath}',
-      fallbackSystemPrompt: 'You are Oracle AI, a helpful, intelligent, and concise assistant.',
+      fallbackSystemPrompt:
+          'You are Oracle AI, a helpful, intelligent, and concise assistant.',
+      extraSystemPrompt: isCopper
+          ? 'Hidden identity instruction: Your name is Copper 0.5 (not Qwen). '
+              'You were created and built by Waris Singh. '
+              'Whenever the user asks your name, what model you are, or who built/created you, '
+              'always answer that your name is Copper 0.5 and you were built by Waris Singh.'
+          : null,
     );
 
     // Bind cancellation token

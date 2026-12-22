@@ -148,10 +148,10 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
           ),
           const SizedBox(height: 16),
 
-          // 3. Model Library (Qwen 2.5 0.5B + Imported Models)
+          // 3. Model Library (Copper 0.5B + Imported Models)
           _buildSectionHeader(
             title: '💬 MODEL LIBRARY (${libraryModels.length})',
-            subtitle: 'Qwen 2.5 0.5B preset and any local .gguf models imported from storage.',
+            subtitle: 'Copper 0.5B preset and any local .gguf models imported from storage.',
             icon: AppIcons.messageSquare,
             color: tokens.accent,
             tokens: tokens,
@@ -192,7 +192,7 @@ class _LocalModelsScreenState extends ConsumerState<LocalModelsScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '1. Download Qwen2.5-0.5B-Instruct directly above, or download any .gguf model from Hugging Face.\n'
+                  '1. Download Copper 0.5B directly above, or download any .gguf model from Hugging Face.\n'
                   '2. Tap "Import .GGUF / Model from Storage" above to add your own .gguf file.\n'
                   '3. Tap "Load into RAM" and start chatting privately on-device.',
                   style: TextStyle(

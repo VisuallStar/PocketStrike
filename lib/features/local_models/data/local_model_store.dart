@@ -101,8 +101,8 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
   static List<LocalModelInfo> get defaultPresetModels => [
         LocalModelInfo(
           id: 'preset_qwen25_05b',
-          name: 'qwen2.5-0.5b-instruct-q4_k_m.gguf',
-          filePath: '/storage/emulated/0/Download/qwen2.5-0.5b-instruct-q4_k_m.gguf',
+          name: 'Copper 0.5B',
+          filePath: '/storage/emulated/0/Download/copper-0.5b.gguf',
           downloadUrl: 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf',
           fileSizeBytes: 491400032, // ~468 MB
           type: LocalModelType.chatGguf,
@@ -112,7 +112,7 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
           contextSize: 2048,
           threads: 4,
           gpuLayers: 0,
-          description: 'Compact 0.5B model with strong reasoning & multilingual abilities.',
+          description: 'Compact 0.5B on-device model built for fast private reasoning.',
           isDefault: true,
           importedAt: DateTime.now(),
         ),
@@ -134,7 +134,7 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
       } catch (_) {}
     }
 
-    // Keep only active library preset (Qwen 2.5 0.5B) + user-imported models
+    // Keep only active library preset (Copper 0.5B) + user-imported models
     final presetMap = {for (final p in defaultPresetModels) p.id: p};
     final prevCount = models.length;
     models = models
@@ -142,8 +142,11 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
         .map((m) {
       if (presetMap.containsKey(m.id)) {
         final preset = presetMap[m.id]!;
+        final keepExistingPath =
+            m.filePath.isNotEmpty && File(m.filePath).existsSync();
         return m.copyWith(
           name: preset.name,
+          filePath: keepExistingPath ? m.filePath : preset.filePath,
           downloadUrl: preset.downloadUrl,
           fileSizeBytes: preset.fileSizeBytes,
           quantization: preset.quantization,
@@ -273,7 +276,9 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
     final notifId = model.name.hashCode.abs() % 100000;
 
     // Target storage directory (Android Downloads or App documents)
-    String targetPath = '/storage/emulated/0/Download/${model.name}';
+    final rawFileName = model.filePath.split('/').last.trim();
+    final fileName = rawFileName.isNotEmpty ? rawFileName : model.name;
+    String targetPath = '/storage/emulated/0/Download/$fileName';
     bool canWriteExternal = false;
     try {
       final downloadDir = Directory('/storage/emulated/0/Download');
@@ -291,7 +296,7 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
 
     if (!canWriteExternal) {
       final docDir = await getApplicationDocumentsDirectory();
-      targetPath = '${docDir.path}/${model.name}';
+      targetPath = '${docDir.path}/$fileName';
     }
 
     final tempPath = '$targetPath.part';
