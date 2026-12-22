@@ -56,11 +56,16 @@ class LocalModelInfo {
       name.toLowerCase().contains('abliterated') ||
       name.toLowerCase().contains('uncensored');
 
+  String get _storageFileName {
+    final seg = filePath.split('/').last.trim();
+    return seg.isNotEmpty ? seg : name;
+  }
+
   bool get isDownloaded {
     try {
       final f = File(filePath);
       if (f.existsSync() && f.lengthSync() > 0) return true;
-      final dlFile = File('/storage/emulated/0/Download/$name');
+      final dlFile = File('/storage/emulated/0/Download/$_storageFileName');
       if (dlFile.existsSync() && dlFile.lengthSync() > 0) return true;
     } catch (_) {}
     return false;
@@ -70,7 +75,7 @@ class LocalModelInfo {
     try {
       final f = File(filePath);
       if (f.existsSync()) return filePath;
-      final dlFile = File('/storage/emulated/0/Download/$name');
+      final dlFile = File('/storage/emulated/0/Download/$_storageFileName');
       if (dlFile.existsSync()) return dlFile.path;
     } catch (_) {}
     return filePath;

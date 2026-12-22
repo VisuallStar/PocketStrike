@@ -101,7 +101,7 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
   static List<LocalModelInfo> get defaultPresetModels => [
         LocalModelInfo(
           id: 'preset_qwen25_05b',
-          name: 'qwen2.5-0.5b-instruct-q4_k_m.gguf',
+          name: 'Copper 0.5B',
           filePath: '/storage/emulated/0/Download/qwen2.5-0.5b-instruct-q4_k_m.gguf',
           downloadUrl: 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf',
           fileSizeBytes: 491400032, // ~468 MB
@@ -112,7 +112,7 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
           contextSize: 2048,
           threads: 4,
           gpuLayers: 0,
-          description: 'Compact 0.5B model with strong reasoning & multilingual abilities.',
+          description: 'Compact 0.5B on-device model built for fast private reasoning.',
           isDefault: true,
           importedAt: DateTime.now(),
         ),
@@ -273,7 +273,9 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
     final notifId = model.name.hashCode.abs() % 100000;
 
     // Target storage directory (Android Downloads or App documents)
-    String targetPath = '/storage/emulated/0/Download/${model.name}';
+    final rawFileName = model.filePath.split('/').last.trim();
+    final fileName = rawFileName.isNotEmpty ? rawFileName : model.name;
+    String targetPath = '/storage/emulated/0/Download/$fileName';
     bool canWriteExternal = false;
     try {
       final downloadDir = Directory('/storage/emulated/0/Download');
@@ -284,6 +286,11 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
           '/storage/emulated/0/Download/.probe_${DateTime.now().millisecondsSinceEpoch}');
       probe.writeAsStringSync('test');
       probe.deleteSync();
+      // Verify we can overwrite/delete existing target/.part in Downloads (scoped storage check)
+      final existingPart = File('$targetPath.part');
+      if (existingPart.existsSync()) existingPart.deleteSync();
+      final existingTarget = File(targetPath);
+      if (existingTarget.existsSync()) existingTarget.deleteSync();
       canWriteExternal = true;
     } catch (_) {
       canWriteExternal = false;
@@ -291,7 +298,7 @@ class LocalModelStoreNotifier extends Notifier<LocalModelState> {
 
     if (!canWriteExternal) {
       final docDir = await getApplicationDocumentsDirectory();
-      targetPath = '${docDir.path}/${model.name}';
+      targetPath = '${docDir.path}/$fileName';
     }
 
     final tempPath = '$targetPath.part';
